@@ -98,6 +98,30 @@ over the very columns it carries. A table's foreign key itself is left to
 `PgRelationsPlugin`; only the relation to the projection is declared, and not where
 the table already states the same reference by hand.
 
+## The foreign keys behind a relation
+
+A relation of a plain view led from real foreign keys says which: its `@foreignKey`
+carries `|@backedBy <schema>.<table>.<constraint>`, one name per branch read
+(a `UNION`'s), sorted.
+
+```
+@foreignKey (cur_code) references lab.currency (code)|@backedBy lab.tx.tx_cur_code_fkey
+```
+
+The keys named there are what guarantees the target row exists for every view row
+whose key columns are not `NULL`: the view column carries the base column's value, and
+the base column's key holds that row to its target. A reader that wants to know — for
+instance whether the relation can be published non-null — re-reads the named
+constraints in `pg_constraint` (validated, enforced, not deferrable); the tag says
+where to look and claims nothing on its own. PostGraphile itself ignores it.
+
+No `@backedBy` is written where a branch is authorised by anything but a foreign key to
+the same target — a carried primary key, whose relation is the base row's own identity,
+or a relation to a projection — nor on a materialized view, whose stored row outlives
+the row its key referenced. A hand-written `@foreignKey` for a reference this plugin
+derives is not declared a second time; it gains the `|@backedBy` the derivation found,
+unless it states one of its own, and is otherwise left as written.
+
 ## Non-nullness
 
 A column is `@notNull` when it proxies a base column that is never `NULL` where it
