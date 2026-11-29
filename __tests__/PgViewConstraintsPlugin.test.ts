@@ -4447,3 +4447,83 @@ test('a table’s foreign key is not led to a projection published as an enumera
   assert.deepEqual(relationsOf(surface, 'invoice'), [])
   assert.deepEqual(declinedBy(surface, 'invoice'), [])
 })
+
+test('@backedBy names the real foreign keys behind a plain view relation, and nothing else', async () => {
+  const { backedByTail } = await import('../src/PgViewConstraintsPlugin/index.ts')
+  const relation = (
+    name: string,
+    foreignKeys: CatalogRelation['foreignKeys'],
+    uniqueKeys: CatalogRelation['uniqueKeys']
+  ): [string, CatalogRelation] => [
+    `lab.${name}`,
+    {
+      schema: 'lab',
+      relation: name,
+      foreignKeys,
+      uniqueKeys,
+      partialIndexes: [],
+      indexes: [],
+      columns: new Map()
+    }
+  ]
+  const toCurrency = (table: string) => ({
+    constraintName: `${table}_cur_code_fkey`,
+    columns: ['cur_code'],
+    foreignSchema: 'lab',
+    foreignRelation: 'currency',
+    foreignColumns: ['code']
+  })
+  const catalog = new Map([
+    relation('tx', [toCurrency('tx')], [{ name: 'tx_pkey', isPrimary: true, columns: ['id'] }]),
+    relation('refund', [toCurrency('refund')], [])
+  ])
+  const viaKeys = (...tables: string[]) =>
+    tables.map((table) => ({
+      schema: 'lab',
+      relation: table,
+      constraintName: `${table}_cur_code_fkey`
+    }))
+  const toCurrencyVia = (via: { schema: string; relation: string; constraintName: string }[]) => ({
+    kind: 'foreignKey' as const,
+    viewColumns: ['cur_code'],
+    foreignSchema: 'lab',
+    foreignRelation: 'currency',
+    foreignColumns: ['code'],
+    via,
+    tag: '(cur_code) references lab.currency (code)'
+  })
+  assert.equal(
+    backedByTail(toCurrencyVia(viaKeys('tx')), 'v', catalog),
+    '|@backedBy lab.tx.tx_cur_code_fkey'
+  )
+  assert.equal(
+    backedByTail(toCurrencyVia(viaKeys('tx', 'refund')), 'v', catalog),
+    '|@backedBy lab.refund.refund_cur_code_fkey, lab.tx.tx_cur_code_fkey'
+  )
+  // A stored copy outlives the row its key referenced.
+  assert.equal(backedByTail(toCurrencyVia(viaKeys('tx')), 'm', catalog), '')
+  // A branch authorised by a carried primary key is no foreign key.
+  const identity = {
+    kind: 'foreignKey' as const,
+    viewColumns: ['id'],
+    foreignSchema: 'lab',
+    foreignRelation: 'tx',
+    foreignColumns: ['id'],
+    via: [{ schema: 'lab', relation: 'tx', constraintName: 'tx_pkey' }],
+    tag: '(id) references lab.tx (id)'
+  }
+  assert.equal(backedByTail(identity, 'v', catalog), '')
+  // A key of another target, or a name the catalog does not hold, backs nothing.
+  assert.equal(
+    backedByTail({ ...toCurrencyVia(viaKeys('tx')), foreignRelation: 'other' }, 'v', catalog),
+    ''
+  )
+  assert.equal(
+    backedByTail(
+      toCurrencyVia([{ schema: 'lab', relation: 'tx', constraintName: 'gone' }]),
+      'v',
+      catalog
+    ),
+    ''
+  )
+})

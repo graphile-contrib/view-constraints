@@ -34,7 +34,13 @@
 // time, because two tags for one reference are two relations over one pair of
 // columns. That is also what lets a hand tag that exists only to name the field —
 // `|@fieldName currency` — stay where it is while the assertion under it becomes
-// derived.
+// derived. The one thing added to such a hand tag is the `@backedBy` below, the fact
+// the derivation found and the hand tag cannot state from the catalog.
+//
+// A relation led from real foreign keys carries `|@backedBy <schema>.<table>.<constraint>`,
+// one per branch read: the keys that guarantee its target row exists. A reader that
+// wants that guarantee — whether the relation may be published non-null — re-reads
+// the named constraints itself; the tag only says where to look.
 //
 // `declare` is on unless disabled, so that adding the plugin adds the relations it
 // derives. `report` may observe the same derivation without changing that default.
@@ -50,7 +56,12 @@ import type {} from 'postgraphile'
 import { collectViewConstraints } from './collect.ts'
 import type { RunQuery } from './collect.ts'
 import { relationIndexBacked } from './derive.ts'
-import type { CatalogRelation, TableDerivation, ViewDerivation } from './derive.ts'
+import type {
+  CatalogRelation,
+  DerivedForeignKey,
+  TableDerivation,
+  ViewDerivation
+} from './derive.ts'
 
 export type { TableDerivation, ViewDerivation } from './derive.ts'
 export type { ColumnOrigin, ColumnSources } from './plan-origins.ts'
@@ -164,6 +175,45 @@ export interface ViewConstraintsOptions {
 export function foreignKeyReference(tag: string): string {
   const [spec = ''] = tag.split('|')
   return spec.replaceAll('"', '').replaceAll(/\s+/g, ' ').replaceAll(' (', '(').trim().toLowerCase()
+}
+
+/**
+ * The `|@backedBy` tail of a view's derived relation: the real foreign keys that
+ * authorise it, one per branch read, each `<schema>.<table>.<constraint>`. Empty where
+ * any branch is authorised by something other than a foreign key to the same target —
+ * a carried primary key, whose relation is the base row's own identity — and on a
+ * materialized view, whose stored row outlives the row its key referenced.
+ */
+export function backedByTail(
+  foreignKey: DerivedForeignKey,
+  relkind: 'v' | 'm',
+  catalog: ReadonlyMap<string, CatalogRelation>
+): string {
+  if (relkind !== 'v' || foreignKey.via.length === 0) return ''
+  const backed = foreignKey.via.every((via) =>
+    catalog
+      .get(`${via.schema}.${via.relation}`)
+      ?.foreignKeys.some(
+        (key) =>
+          key.constraintName === via.constraintName &&
+          key.foreignSchema === foreignKey.foreignSchema &&
+          key.foreignRelation === foreignKey.foreignRelation
+      )
+  )
+  if (!backed) return ''
+  // Sorted, so the tag does not move with the order a plan reads the branches in.
+  const names = [
+    ...new Set(foreignKey.via.map((via) => `${via.schema}.${via.relation}.${via.constraintName}`))
+  ].sort()
+  return `|@backedBy ${names.join(', ')}`
+}
+
+/** Whether a `@foreignKey` tag already carries a `@backedBy`. */
+function statesBacking(tag: string): boolean {
+  return tag
+    .split(/[|\n]/)
+    .slice(1)
+    .some((component) => /^@backedBy(\s|$)/.test(component.trim()))
 }
 
 function asStringArray(value: unknown): string[] {
@@ -362,14 +412,32 @@ export function PgViewConstraintsPlugin(
               const attribute = pgClass.getAttribute({ name: column })
               if (attribute) attribute.getTagsAndDescription().tags['notNull'] = true
             }
-            const alreadyDeclared = new Set(
-              asStringArray(tags['foreignKey']).map(foreignKeyReference)
+            const backing = new Map(
+              derived.foreignKeys.map(
+                (foreignKey) =>
+                  [
+                    foreignKeyReference(foreignKey.tag),
+                    backedByTail(foreignKey, derived.relkind, collected.catalog)
+                  ] as const
+              )
             )
+            // A hand tag for a derived reference keeps its own words and gains the
+            // backing the derivation found, unless it states one itself.
+            const handDeclared = asStringArray(tags['foreignKey'])
+            const handBacked = handDeclared.map((tag) => {
+              const tail = backing.get(foreignKeyReference(tag)) ?? ''
+              return tail === '' || statesBacking(tag) ? tag : `${tag}${tail}`
+            })
+            const alreadyDeclared = new Set(handDeclared.map(foreignKeyReference))
             const toDeclare = derived.foreignKeys
-              .map((foreignKey) => foreignKey.tag)
-              .filter((tag) => !alreadyDeclared.has(foreignKeyReference(tag)))
-            if (toDeclare.length > 0) {
-              tags['foreignKey'] = [...asStringArray(tags['foreignKey']), ...toDeclare]
+              .filter((foreignKey) => !alreadyDeclared.has(foreignKeyReference(foreignKey.tag)))
+              .map(
+                (foreignKey) =>
+                  `${foreignKey.tag}${backedByTail(foreignKey, derived.relkind, collected.catalog)}`
+              )
+            const handChanged = handBacked.some((tag, index) => tag !== handDeclared[index])
+            if (toDeclare.length > 0 || handChanged) {
+              tags['foreignKey'] = [...handBacked, ...toDeclare]
             }
             if (derived.primaryKey && tags['primaryKey'] === undefined) {
               tags['primaryKey'] = derived.primaryKey.tag

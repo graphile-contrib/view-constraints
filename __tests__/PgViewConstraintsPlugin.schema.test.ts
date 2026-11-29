@@ -313,3 +313,79 @@ test('a consumer without deriveUnique differs from the reporting build by the lo
     }
   )
 })
+
+// A relation led from real foreign keys says which ones in its `@backedBy`, the tag a
+// reader re-reads to know the target row exists. What reaches the schema is read off the
+// relations `PgRelationsPlugin` registers, after `PgFakeConstraintsPlugin` turned the
+// declared tags into constraints.
+test('a relation led from real foreign keys carries @backedBy naming them', async () => {
+  await withLabDatabase(
+    'view_constraints_backed_by',
+    'backed_lab',
+    `
+      create schema backed_lab;
+      create table backed_lab.target (id bigint primary key);
+      create table backed_lab.ref (
+        id bigint primary key,
+        target_id bigint not null references backed_lab.target(id)
+      );
+      create table backed_lab.other_ref (
+        id bigint primary key,
+        target_id bigint not null references backed_lab.target(id)
+      );
+      -- A derived relation over one real key.
+      create view backed_lab.v_ref as select id, target_id from backed_lab.ref;
+      -- A union: one key per branch.
+      create view backed_lab.v_both as
+        select target_id from backed_lab.ref
+        union all select target_id from backed_lab.other_ref;
+      -- The table's own primary key, carried: its relation is the base row's identity,
+      -- no foreign key.
+      create view backed_lab.v_target as select id from backed_lab.target;
+      -- A hand tag for the derived reference, naming the field; and one stating its own
+      -- backing, which is left as written.
+      create view backed_lab.v_named as select id, target_id from backed_lab.ref;
+      comment on view backed_lab.v_named is E'@foreignKey (target_id) references backed_lab.target (id)|@fieldName namedTarget';
+      create view backed_lab.v_stated as select id, target_id from backed_lab.ref;
+      comment on view backed_lab.v_stated is E'@foreignKey (target_id) references backed_lab.target (id)|@backedBy backed_lab.other_ref.other_ref_target_id_fkey';
+    `,
+    async (service) => {
+      const backedBy = new Map<string, unknown>()
+      const probe: GraphileConfig.Plugin = {
+        name: 'BackedByProbe',
+        version: '0.0.0',
+        gather: {
+          hooks: {
+            pgRelations_relation(_info, event) {
+              if (event.relation.isReferencee) return
+              const target = event.pgConstraint.getForeignClass()?.relname
+              backedBy.set(
+                `${event.pgClass.relname}(${event.relation.localAttributes.join(',')})->${target}`,
+                event.relation.extensions?.tags?.['backedBy']
+              )
+            }
+          }
+        }
+      }
+      await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [PgViewConstraintsPlugin(), probe]
+      })
+      assert.equal(backedBy.get('v_ref(target_id)->target'), 'backed_lab.ref.ref_target_id_fkey')
+      assert.equal(
+        backedBy.get('v_both(target_id)->target'),
+        'backed_lab.other_ref.other_ref_target_id_fkey, backed_lab.ref.ref_target_id_fkey'
+      )
+      assert.ok(backedBy.has('v_target(id)->target'), [...backedBy.keys()].join('\n'))
+      assert.equal(backedBy.get('v_target(id)->target'), undefined)
+      assert.equal(backedBy.get('v_named(target_id)->target'), 'backed_lab.ref.ref_target_id_fkey')
+      assert.equal(
+        backedBy.get('v_stated(target_id)->target'),
+        'backed_lab.other_ref.other_ref_target_id_fkey'
+      )
+      // A real foreign key is no declared key and is given nothing.
+      assert.equal(backedBy.get('ref(target_id)->target'), undefined)
+    }
+  )
+})
