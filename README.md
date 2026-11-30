@@ -122,6 +122,33 @@ the row its key referenced. A hand-written `@foreignKey` for a reference this pl
 derives is not declared a second time; it gains the `|@backedBy` the derivation found,
 unless it states one of its own, and is otherwise left as written.
 
+## Why a relation is not derived
+
+A relation is led from where a column's value comes from, read once — the plan's reading,
+shared with non-nullness, keys and index backing, and where the plan leaves a column unread,
+the view's stored tree — and nothing a row filter does changes that value: a join, an
+`EXISTS` or a `NOT EXISTS` drops rows and keeps the column the base column's proxy. A
+`UNION ALL` is led where every branch authorises the same target, a `GROUP BY` key is the
+column it groups by, and a column read from a grouping `WITH` query or subquery the plan may
+print either way (see "Non-nullness") is traced by the stored tree through every plain view
+on the way to the base table, each view by its own tree. The trace takes only a bare column
+reference: an expression, an aggregate, a set operation's column, and an outer join's merged
+`USING` column — a `COALESCE` of both sides, either of which may hold a value the target does
+not — end it with nothing, and the column's own refusal (`not-a-column-reference`, …) names
+that.
+
+A column that reaches a relation and is still led to no key of it says why in
+`ViewDerivation.relationRefusals` (`RELATION_REFUSALS`), in the view's notes, and in the
+report's census:
+
+| Refusal                       | The column                                                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `union-branches-share-no-key` | is a union's column whose branches proxy base columns that carry keys, but no target every branch authorises — `UNION ALL` over two different targets          |
+| `through-a-materialized-view` | is read from a materialized view, which carries no key and whose stored row outlives the row its source's key referenced; the trace never crosses one          |
+| `through-an-unfollowed-view`  | was left unread by the plan and traced by the stored tree to a view whose own tree traces it no further: its column is an expression, or its tree was not read |
+
+A column whose base column carries no key has nothing to prove and names no refusal.
+
 ## Non-nullness
 
 A column is `@notNull` when it proxies a base column that is never `NULL` where it
@@ -241,7 +268,8 @@ does only where it chooses to, and the plan then prints the column flattened (wh
 to a base column) or behind a subquery of the kept query, which this reader does not pin. The
 relation is not refused with it: that comes from the tree (`resorigtbl`), which no plan writes,
 so a `@foreignKey` on such a column stands — where the tree lands on a base table that carries
-a key; a trace that stops at a view has no key hanging on it and yields none. A simple query —
+a key, following every plain view on the way by that view's own tree (see "Why a relation is
+not derived"). A simple query —
 a bare projection — is pulled up
 wherever it stands, and its columns are read as usual, and so are a set operation's, whose
 pull-up is a rule of its own rather than a matter of cost. Which fields say a query is not
@@ -277,11 +305,13 @@ not read a column at all — a scan a constant qualifier removed, a `WITH` query
 is out of reach — the tree's own record of the base column the view column was written
 from (`:resorigtbl`, `:resorigcol`) is taken as a fallback source for a relation, and for
 nothing else: it says nothing of a column's nullness, and a column the plan did read is
-judged by the plan. Where both name a base column for the same view column and they are
+judged by the plan. Where that record names a plain view, the view's own stored tree is read
+at the same position for where its column came from, and so on down to the base table: one
+reading of one field, view by view. Where both name a base column for the same view column and they are
 not the same, the column is refused (`plan-and-tree-disagree`) rather than either
-trusted; the tree names a view where the column came through one, and is left out of the
-comparison then, since that boundary is exactly the step the plan crosses and the tree
-does not. The tree is the current definition — `CREATE OR REPLACE VIEW` rewrites
+trusted; where the view's own tree names a view the column came through, the trace is left
+out of the comparison, whether or not it was followed further, since that boundary is
+exactly the step the plan crosses on its own. The tree is the current definition — `CREATE OR REPLACE VIEW` rewrites
 `pg_rewrite.ev_action`, so it is read afresh on every schema build and never from a stale
 copy — and where it disagrees with the plan the column is refused whole: no non-nullness,
 no key and no relation, since nothing says which of the two is the outdated one. The tree

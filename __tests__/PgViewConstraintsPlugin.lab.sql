@@ -1286,3 +1286,65 @@ create table idx_pair_ref (
 );
 create index idx_pair_ref_ab_idx on idx_pair_ref (a, b);
 create view v_idx_pair_composite as select a, b from idx_pair_ref;
+
+-- ── A relation through EXISTS filters, a union, and views the plan cannot read ───
+--
+-- A relation stands on a base column's real foreign key, whatever filters the rows the
+-- column arrives in. Where the plan leaves a column unread — read from a grouping `WITH`
+-- query PostgreSQL may or may not pull up — the view's stored tree traces it, through
+-- every plain view on the way by that view's own tree, and never through a materialized
+-- view. Every way a column that reaches a relation is led to no key of it is named.
+
+create table route (
+  id bigint primary key,
+  cur_code text not null references currency(code),
+  amount numeric not null
+);
+create table loose (id bigint primary key, cur_code text not null);
+create view v_route_live as select r.id, r.cur_code, r.amount from route r where r.amount > 0;
+create view v_route_live_again as select id, cur_code, amount from v_route_live;
+create view v_route_renamed as select id, cur_code as code, amount from route;
+create view v_route_wrapped as select id, upper(cur_code) as cur_code, amount from route;
+create materialized view m_route as select id, cur_code, amount from route;
+
+-- POSITIVE: the base relation joined to another and filtered by EXISTS and NOT EXISTS
+-- still proxies its own columns, and their keys stand.
+create view v_route_exists as
+  select r.id, r.cur_code, c.title
+  from route r join currency c on c.code = r.cur_code
+  where exists (select 1 from wallet w where w.cur_code = r.cur_code)
+    and not exists (select 1 from refund f where f.id = r.id);
+-- POSITIVE: a grouping `WITH` query the plan may print two ways, read through one plain
+-- view: the plan refuses the column, and the stored trees trace it to `route.cur_code`.
+create view v_route_grouped_one_hop as
+  with totals as (select cur_code, sum(amount) as total from v_route_live group by cur_code)
+  select totals.cur_code, piece.n
+  from totals cross join lateral unnest(array[totals.total]) piece(n);
+-- POSITIVE: the same through two plain views.
+create view v_route_grouped_two_hops as
+  with totals as (select cur_code, sum(amount) as total from v_route_live_again group by cur_code)
+  select totals.cur_code, piece.n
+  from totals cross join lateral unnest(array[totals.total]) piece(n);
+-- POSITIVE: a view that renames the column still hands the reference on.
+create view v_route_grouped_renamed as
+  with totals as (select code, sum(amount) as total from v_route_renamed group by code)
+  select totals.code, piece.n
+  from totals cross join lateral unnest(array[totals.total]) piece(n);
+-- NEGATIVE: the view under it wraps the column in an expression, which its tree traces
+-- to nothing: `through-an-unfollowed-view`.
+create view v_route_grouped_wrapped as
+  with totals as (select cur_code, sum(amount) as total from v_route_wrapped group by cur_code)
+  select totals.cur_code, piece.n
+  from totals cross join lateral unnest(array[totals.total]) piece(n);
+-- NEGATIVE: a materialized view under it is never crossed: `through-a-materialized-view`.
+create view v_route_grouped_materialized as
+  with totals as (select cur_code, sum(amount) as total from m_route group by cur_code)
+  select totals.cur_code, piece.n
+  from totals cross join lateral unnest(array[totals.total]) piece(n);
+-- NEGATIVE: a union whose branches reference different tables: `union-branches-share-no-key`.
+create view v_union_different_targets as
+  select cur_code as code from tx union all select region_code from store;
+-- NEGATIVE: an outer join's merged `USING` column is either side's value, and `loose`
+-- carries no key: the plan prints a `COALESCE` and the tree traces nothing.
+create view v_full_join_using as
+  select cur_code from route full join loose using (cur_code);

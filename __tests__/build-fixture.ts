@@ -239,7 +239,7 @@ for (const state of STATISTICS_STATES) {
         cteMaterialized: Object.fromEntries(facts?.cteMaterialized ?? new Map()),
         cteRefCount: Object.fromEntries(facts?.cteRefCount ?? new Map()),
         treeColumns: Object.fromEntries(
-          resolveTreeColumns(relationOids, facts?.treeOrigins ?? new Map())
+          resolveTreeColumns(relationOids, facts?.treeOrigins ?? new Map(), viewTrees)
         ),
         optionallyFlattenedColumns: [...(facts?.optionallyFlattenedColumns ?? [])].sort(
           (left, right) => left - right
@@ -263,6 +263,7 @@ const labCatalog = [...catalog.values()]
   .map((relation) => ({
     schema: relation.schema,
     relation: relation.relation,
+    relkind: relation.relkind,
     foreignKeys: relation.foreignKeys,
     uniqueKeys: relation.uniqueKeys,
     partialIndexes: relation.partialIndexes,

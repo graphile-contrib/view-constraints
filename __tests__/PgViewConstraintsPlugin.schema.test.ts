@@ -389,3 +389,146 @@ test('a relation led from real foreign keys carries @backedBy naming them', asyn
     }
   )
 })
+
+// A relation stands on a base column's real foreign key in every shape that keeps the
+// column a proxy — a join filtered by EXISTS and NOT EXISTS, a UNION ALL whose branches
+// all reference the target, a GROUP BY key, and a grouping `WITH` query the plan leaves
+// unread, which the stored trees trace through every plain view on the way — and it
+// names the keys in `@backedBy`. Where a branch, an outer join or a materialized view
+// could put a value the target does not hold in the column, no relation is led, and the
+// derivation names why.
+test('a relation is derived through EXISTS filters, a union, a grouping and plain views, and refused by name where it could be false', async () => {
+  await withLabDatabase(
+    'view_constraints_relations',
+    'rel_lab',
+    `
+      create schema rel_lab;
+      create table rel_lab.currency (code text primary key);
+      create table rel_lab.region (code text primary key);
+      create table rel_lab.route (
+        id bigint primary key,
+        cur_code text not null references rel_lab.currency(code),
+        amount numeric not null
+      );
+      create table rel_lab.wallet (
+        id bigint primary key,
+        cur_code text not null references rel_lab.currency(code)
+      );
+      create table rel_lab.store (
+        id bigint primary key,
+        region_code text not null references rel_lab.region(code)
+      );
+      create table rel_lab.loose (id bigint primary key, cur_code text not null);
+      create view rel_lab.v_live as select id, cur_code, amount from rel_lab.route where amount > 0;
+      create view rel_lab.v_live_again as select id, cur_code, amount from rel_lab.v_live;
+      create view rel_lab.v_wrapped as
+        select id, upper(cur_code) as cur_code, amount from rel_lab.route;
+      create materialized view rel_lab.m_route as select id, cur_code, amount from rel_lab.route;
+
+      create view rel_lab.v_exists as
+        select r.id, r.cur_code
+        from rel_lab.route r join rel_lab.currency c on c.code = r.cur_code
+        where exists (select 1 from rel_lab.wallet w where w.cur_code = r.cur_code)
+          and not exists (select 1 from rel_lab.loose l where l.id = r.id);
+      create view rel_lab.v_union as
+        select cur_code from rel_lab.route union all select cur_code from rel_lab.wallet;
+      create view rel_lab.v_grouped as
+        select cur_code, count(*) as n from rel_lab.route group by cur_code;
+      create view rel_lab.v_grouped_two_hops as
+        with totals as (
+          select cur_code, sum(amount) as total from rel_lab.v_live_again group by cur_code
+        )
+        select totals.cur_code, piece.n
+        from totals cross join lateral unnest(array[totals.total]) piece(n);
+      create view rel_lab.v_grouped_wrapped as
+        with totals as (
+          select cur_code, sum(amount) as total from rel_lab.v_wrapped group by cur_code
+        )
+        select totals.cur_code, piece.n
+        from totals cross join lateral unnest(array[totals.total]) piece(n);
+      create view rel_lab.v_grouped_materialized as
+        with totals as (
+          select cur_code, sum(amount) as total from rel_lab.m_route group by cur_code
+        )
+        select totals.cur_code, piece.n
+        from totals cross join lateral unnest(array[totals.total]) piece(n);
+      create view rel_lab.v_union_different as
+        select cur_code as code from rel_lab.route
+        union all select region_code from rel_lab.store;
+      create view rel_lab.v_full_join as
+        select cur_code from rel_lab.route full join rel_lab.loose using (cur_code);
+    `,
+    async (service) => {
+      const backedBy = new Map<string, unknown>()
+      const probe: GraphileConfig.Plugin = {
+        name: 'RelationProbe',
+        version: '0.0.0',
+        gather: {
+          hooks: {
+            pgRelations_relation(_info, event) {
+              if (event.relation.isReferencee) return
+              const target = event.pgConstraint.getForeignClass()?.relname
+              backedBy.set(
+                `${event.pgClass.relname}(${event.relation.localAttributes.join(',')})->${target}`,
+                event.relation.extensions?.tags?.['backedBy']
+              )
+            }
+          }
+        }
+      }
+      const reports: ViewConstraintsReport[] = []
+      await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          }),
+          probe
+        ]
+      })
+      const route = 'rel_lab.route.route_cur_code_fkey'
+      assert.equal(backedBy.get('v_exists(cur_code)->currency'), route)
+      assert.equal(
+        backedBy.get('v_union(cur_code)->currency'),
+        `${route}, rel_lab.wallet.wallet_cur_code_fkey`
+      )
+      assert.equal(backedBy.get('v_grouped(cur_code)->currency'), route)
+      assert.equal(backedBy.get('v_grouped_two_hops(cur_code)->currency'), route)
+
+      const [report] = reports
+      assert.ok(report)
+      const derivedOf = (view: string) => {
+        const derived = report.views.find((entry) => entry.derived.view === view)?.derived
+        assert.ok(derived, view)
+        return derived
+      }
+      const refusals = (view: string): Record<string, string> => {
+        const derived = derivedOf(view)
+        return Object.fromEntries(
+          derived.relationRefusals.flatMap((refusal, index) =>
+            refusal === null ? [] : [[derived.columns[index] ?? '?', refusal]]
+          )
+        )
+      }
+      const related = [...backedBy.keys()]
+      for (const view of [
+        'v_grouped_wrapped',
+        'v_grouped_materialized',
+        'v_union_different',
+        'v_full_join'
+      ]) {
+        assert.ok(!related.some((key) => key.startsWith(`${view}(`)), `${view}: ${related}`)
+      }
+      assert.deepEqual(refusals('v_grouped_wrapped'), { cur_code: 'through-an-unfollowed-view' })
+      assert.deepEqual(refusals('v_grouped_materialized'), {
+        cur_code: 'through-a-materialized-view'
+      })
+      assert.deepEqual(refusals('v_union_different'), { code: 'union-branches-share-no-key' })
+      // The merged column is no reference at all, and the plan's own refusal names it.
+      assert.deepEqual(derivedOf('v_full_join').columnRefusals, ['not-a-column-reference'])
+    }
+  )
+})

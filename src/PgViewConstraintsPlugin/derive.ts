@@ -50,6 +50,29 @@ import type {
   PlanRefusal
 } from './plan-origins.ts'
 
+/**
+ * Why a column that reaches a relation was led to no key of it. Closed like
+ * `COLUMN_REFUSALS`, and for the same reason: a column that derives no relation says
+ * whether nothing could be proved or nothing was there to prove. Every one carries a lab
+ * case.
+ */
+export const RELATION_REFUSALS = {
+  'union-branches-share-no-key':
+    'the column is one of several base columns per row — a union’s branches — and no key ' +
+    'target is authorised by every one of them, so a relation true of one branch could be ' +
+    'false of another',
+  'through-a-materialized-view':
+    'the value is read from a materialized view, whose stored row outlives the row its ' +
+    'source’s key referenced, so no key of the source authorises it and the stored copy ' +
+    'carries none of its own',
+  'through-an-unfollowed-view':
+    'the plan left the column unread and the view’s stored tree traces it to a view whose ' +
+    'own tree does not trace that column further — the column there is an expression, or ' +
+    'that view’s tree was not read — so no base column, and no key, is reached'
+} as const
+
+export type RelationRefusal = keyof typeof RELATION_REFUSALS
+
 export interface CatalogForeignKey {
   constraintName: string
   /** Referencing columns of the base relation, in key order. */
@@ -82,6 +105,8 @@ export interface CatalogColumn {
 export interface CatalogRelation {
   schema: string
   relation: string
+  /** `pg_class.relkind`: `r` table, `p` partitioned table, `v` view, `m` materialized view, `f` foreign table. */
+  relkind: string
   foreignKeys: CatalogForeignKey[]
   uniqueKeys: CatalogUniqueKey[]
   /** Partial indexes, with their predicates as `pg_get_expr` prints them. */
@@ -179,6 +204,14 @@ export interface ViewDerivation {
   planRefusal: PlanRefusal | null
   /** Per column, why it has no sources; `null` where it has them. */
   columnRefusals: (ColumnRefusal | null)[]
+  /**
+   * Per column, why no relation was derived where a key could have hung on the column:
+   * the branches of a union share no key, or the value comes through a relation whose
+   * keys say nothing of it. `null` where a relation was derived, where the column's
+   * base column simply carries no key, and where neither the plan nor the stored tree
+   * traces the column to any relation, which its `columnRefusals` entry names.
+   */
+  relationRefusals: (RelationRefusal | null)[]
   /** View columns that proxy a NOT NULL base column with no NULL introduced on the way. */
   notNullColumns: string[]
   /**
@@ -471,6 +504,22 @@ function foreignKeyTag(
 }
 
 /**
+ * Where a view's stored tree traces one of its columns (`resorigtbl`, `resorigcol`),
+ * followed through every plain view on the way by that view's own stored tree: the
+ * relation the trace ends at, and the plain views it crossed, outermost first. It ends
+ * at a table, at a materialized view (never crossed: its stored row is not its source's
+ * row), or at a plain view whose own tree does not trace the column further.
+ */
+export interface TreeColumn {
+  schema: string
+  relation: string
+  column: string
+  /** `pg_class.relkind` of the relation the trace ends at. */
+  relkind: string
+  through: { schema: string; relation: string; column: string }[]
+}
+
+/**
  * Every relation the catalog authorises for one view, given how the planner
  * resolved that view's columns.
  */
@@ -483,10 +532,7 @@ export function deriveViewConstraints(
   catalog: ReadonlyMap<string, CatalogRelation>,
   coercions: TypeCoercions,
   deriveUnique = true,
-  treeColumns: ReadonlyMap<
-    number,
-    { schema: string; relation: string; column: string; relkind: string }
-  > = new Map(),
+  treeColumns: ReadonlyMap<number, TreeColumn> = new Map(),
   optionallyFlattenedColumns: ReadonlySet<number> = new Set(),
   neverNullShapeColumns: ReadonlySet<number> = new Set(),
   treeRead = true,
@@ -504,6 +550,7 @@ export function deriveViewConstraints(
       origins: null,
       planRefusal: plan,
       columnRefusals: columns.map(() => null),
+      relationRefusals: columns.map(() => null),
       notNullColumns: [],
       indexBacked:
         deriveIndexes && relkind === 'v'
@@ -597,9 +644,10 @@ export function deriveViewConstraints(
   // The plan and the view's stored rewrite tree each say where a column came from. Where
   // both name a base column and they are not the same, the column is refused rather than
   // either trusted — the tree is read only where the plan named nothing (below), so the
-  // two are never mixed. The tree names a view rather than a base table where the column
-  // came through one, and is left out of the comparison then: a view boundary is exactly
-  // the step the plan crosses to the base column and the tree does not.
+  // two are never mixed. Where the view's own tree names a view rather than a base table —
+  // the column came through one — the trace is left out of the comparison, whether or not
+  // it was followed on through that view's tree: the comparison is of this view's tree
+  // against the plan, and a view boundary is the step the plan crosses on its own.
   // A column the plan and the tree name differently is refused whole below — no
   // non-nullness, no key and no relation — so the tree, which may be the side in the
   // wrong, is not read for it in any of those passes.
@@ -608,6 +656,7 @@ export function deriveViewConstraints(
     const sources = origins[index]
     const tree = treeColumns.get(index)
     if (!tree || sources === null || sources.length !== 1) continue
+    if (tree.through.length > 0) continue
     if (tree.relkind !== 'r' && tree.relkind !== 'p' && tree.relkind !== 'f') continue
     const origin = sources[0]
     if (!origin) continue
@@ -684,6 +733,12 @@ export function deriveViewConstraints(
     if (aliases.some((seen) => seen.alias === origin.alias)) continue
     aliases.push({ alias: origin.alias, schema: origin.schema, relation: origin.relation })
   }
+
+  const relationRefusals: (RelationRefusal | null)[] = columns.map(() => null)
+  // A materialized view holds no foreign key and no primary key, so nothing below is
+  // derived from a column read off one; the refusal says that this is why.
+  const throughMaterializedView = (sources: readonly ColumnOrigin[]): boolean =>
+    sources.some((origin) => catalog.get(`${origin.schema}.${origin.relation}`)?.relkind === 'm')
 
   const foreignKeys: DerivedForeignKey[] = []
   const emitted = new Set<string>()
@@ -780,9 +835,13 @@ export function deriveViewConstraints(
       if (shared.size === 0) break
     }
     if (shared.size === 0) {
-      notes.push(
-        `${viewColumn}: the union's branches proxy ${sources.length} different base columns with no key in common`
-      )
+      // A refusal only where some branch carries a key: a union of columns none of which
+      // carries one had nothing to prove.
+      if (throughMaterializedView(sources)) {
+        relationRefusals[index] = 'through-a-materialized-view'
+      } else if (sources.some((origin) => singleColumnTargets(origin, catalog).length > 0)) {
+        relationRefusals[index] = 'union-branches-share-no-key'
+      }
       continue
     }
     for (const candidates of shared.values()) {
@@ -801,22 +860,37 @@ export function deriveViewConstraints(
   }
 
   // Where the plan could not read a column at all, the view's own stored tree still
-  // traces it to the base column it was written as — through subqueries, joins and
-  // `WITH` queries alike — and a bare reference to a base column carries its foreign
-  // keys. Only the columns the plan left without a source are read this way, and only
-  // where the tree lands on a table: the tree says nothing of non-nullness, a column
-  // whose value the plan did read is judged by the plan, and a trace that stops at a view
-  // rather than a base table has no key hanging on it, so nothing is emitted for it. A
-  // column the plan and the tree disagreed on is left out: it was refused whole above, and
-  // the tree is the side that may be wrong. A column refused for a query a plan may spell
-  // either way is read here: that refusal is of the plan's reading, and the tree's relation
-  // is no plan's answer.
+  // traces it to the base column it was written as — through subqueries, joins, groupings
+  // and `WITH` queries alike, and through every plain view on the way by that view's own
+  // tree (`TreeColumn`) — and a bare reference to a base column carries its foreign keys.
+  // Only the columns the plan left without a source are read this way, and only where the
+  // trace lands on a table: the tree says nothing of non-nullness, and a column whose value
+  // the plan did read is judged by the plan. A trace that ends at a materialized view or at
+  // a view it could not follow has no key hanging on it, and says which. A column the plan
+  // and the tree disagreed on is left out: it was refused whole above, and the tree is the
+  // side that may be wrong. A column refused for a query a plan may spell either way is
+  // read here: that refusal is of the plan's reading, and the tree's relation is no plan's
+  // answer.
+  //
+  // What the trace cannot pass, it does not: the parser records an origin only for a bare
+  // column reference, so an expression, an aggregate, a set operation's column and an outer
+  // join's merged `USING` column (a `COALESCE` of both sides) each end it with no origin at
+  // all, and a materialized view is never crossed. An outer join's nulled side is passed —
+  // the value is the base column's or NULL, which a relation's own nullability carries.
   for (let index = 0; index < columns.length; index++) {
     const viewColumn = columns[index]
     if (viewColumn === undefined || origins[index] !== null) continue
     if (disagreed.has(index)) continue
     const tree = treeColumns.get(index)
     if (!tree) continue
+    if (tree.relkind === 'm') {
+      relationRefusals[index] = 'through-a-materialized-view'
+      continue
+    }
+    if (tree.relkind === 'v') {
+      relationRefusals[index] = 'through-an-unfollowed-view'
+      continue
+    }
     const origin: ColumnOrigin = {
       schema: tree.schema,
       relation: tree.relation,
@@ -839,6 +913,14 @@ export function deriveViewConstraints(
         [target.via]
       )
     }
+  }
+
+  // A column the plan read off a materialized view's stored copy: the copy carries no key,
+  // and its source's keys say nothing of a row that may have outlived what they referenced.
+  for (let index = 0; index < columns.length; index++) {
+    const sources = origins[index]
+    if (!sources || relationRefusals[index] !== null) continue
+    if (throughMaterializedView(sources)) relationRefusals[index] = 'through-a-materialized-view'
   }
 
   foreignKeys.sort((left, right) => left.tag.localeCompare(right.tag))
@@ -953,6 +1035,11 @@ export function deriveViewConstraints(
     if (!refusal || viewColumn === undefined) continue
     notes.push(`${viewColumn}: ${refusal} — ${COLUMN_REFUSALS[refusal]}`)
   }
+  for (const [index, refusal] of relationRefusals.entries()) {
+    const viewColumn = columns[index]
+    if (!refusal || viewColumn === undefined) continue
+    notes.push(`${viewColumn}: no relation: ${refusal} — ${RELATION_REFUSALS[refusal]}`)
+  }
 
   // Whether a condition on a column can be served by an index of the base column it
   // proxies: the base column is a key column of a usable, non-partial index, and no node
@@ -1015,6 +1102,7 @@ export function deriveViewConstraints(
     origins,
     planRefusal: null,
     columnRefusals,
+    relationRefusals,
     notNullColumns,
     indexBacked,
     foreignKeys,
