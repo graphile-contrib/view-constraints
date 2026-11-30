@@ -14,7 +14,9 @@
 // defining query rather than of the stored copy — and because the role that may read
 // the stored copy is ordinarily the one that may not read what it was copied from,
 // that one plan is taken on the service's privileged connection, the rest of the
-// reading staying on the surface's own. Where both answers
+// reading staying on the surface's own. So is the plan of a plain view the role may not
+// read but whose rows a function of the surface returns (`collect.ts`, `VIEW_QUERY`).
+// Where both answers
 // agree it writes the `@foreignKey` / `@primaryKey` tag the author would have written,
 // and `PgFakeConstraintsPlugin` — which already knows how to turn such a tag into a
 // constraint the rest of PostGraphile understands — does the rest.
@@ -511,9 +513,11 @@ export function PgViewConstraintsPlugin(
                 refused.get(`${namespace}.${pgClass.relname}`) ??
                 (pgClass.relkind === 'v'
                   ? // The collector asks for a view's whole select list and skips a view
-                    // no column of which this role may read; a refusal on a view it did
+                    // no column of which this role may read and no function of the
+                    // surface this role may execute returns; a refusal on a view it did
                     // ask about would have arrived as a failure above.
-                    'no column of it is readable by this role'
+                    'no column of it is readable by this role, and no function of the ' +
+                    'surface this role may execute returns its rows'
                   : 'not a view or materialized view'),
               declaredForeignKeys,
               declaredPrimaryKey,

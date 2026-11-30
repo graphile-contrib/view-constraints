@@ -51,6 +51,7 @@ import {
 } from '../src/PgViewConstraintsPlugin/collect.ts'
 import type {
   RelationOidIndex,
+  ViewRow,
   ViewSourceRow,
   ViewTreeFacts
 } from '../src/PgViewConstraintsPlugin/collect.ts'
@@ -3630,22 +3631,35 @@ const ONE_COLUMN_PLAN = [
   }
 ]
 
-const TWO_VIEWS = [
+const TWO_VIEWS: ViewRow[] = [
   {
     schema: 'lab',
     view: 'plain',
     relkind: 'v',
     definition: null,
-    columns: [{ name: 'code', type_id: 25, type_mod: -1 }]
+    columns: [{ name: 'code', type_id: 25, type_mod: -1 }],
+    selectable: true
   },
   {
     schema: 'lab',
     view: 'stored',
     relkind: 'm',
     definition: 'SELECT code FROM lab.currency;',
-    columns: [{ name: 'code', type_id: 25, type_mod: -1 }]
+    columns: [{ name: 'code', type_id: 25, type_mod: -1 }],
+    selectable: true
   }
 ]
+
+// A plain view the role may not read, on the surface because a function the role may
+// execute returns its rows.
+const DOOR_VIEW: ViewRow = {
+  schema: 'lab',
+  view: 'door',
+  relkind: 'v',
+  definition: null,
+  columns: [{ name: 'code', type_id: 25, type_mod: -1 }],
+  selectable: false
+}
 
 test('a materialized view is planned on the privileged connection, a plain view is not', async () => {
   const issued: string[] = []
@@ -3694,6 +3708,51 @@ test('with no privileged connection the materialized view is named, not passed o
       reason: NO_PRIVILEGED_CONNECTION_REASON
     }
   ])
+})
+
+test('a plain view the role may not read but a function returns is planned on the privileged connection', async () => {
+  const issued: string[] = []
+  const surface = runnerRecording(issued, 'surface', {
+    'FROM pg_class class': [...TWO_VIEWS, DOOR_VIEW],
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const privileged = runnerRecording(issued, 'privileged', {
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const collected = await collectViewConstraints(surface, ['lab'], privileged)
+  assert.deepEqual(
+    issued.filter((entry) => entry.includes('EXPLAIN')),
+    [
+      'surface: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.plain',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.currency',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.door'
+    ]
+  )
+  assert.deepEqual(
+    collected.derivations.map((derived) => `${derived.view}/${derived.relkind}`),
+    ['plain/v', 'stored/m', 'door/v']
+  )
+  assert.deepEqual(collected.skipped, [])
+})
+
+test('with no privileged connection a view reached only through a function is named, not passed over', async () => {
+  const issued: string[] = []
+  const surface = runnerRecording(issued, 'surface', {
+    'FROM pg_class class': [DOOR_VIEW],
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const collected = await collectViewConstraints(surface, ['lab'], null)
+  assert.deepEqual(
+    issued.filter((entry) => entry.includes('EXPLAIN')),
+    []
+  )
+  assert.deepEqual(collected.derivations, [])
+  assert.deepEqual(
+    collected.skipped.map((skip) => `${skip.schema}.${skip.view}/${skip.relkind}`),
+    ['lab.door/v']
+  )
+  assert.match(collected.skipped[0]?.reason ?? '', /function this role may execute/)
+  assert.match(collected.skipped[0]?.reason ?? '', /superuserConnectionString/)
 })
 
 test('the report names the built-in spellings a user object has taken over', async () => {

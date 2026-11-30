@@ -27,6 +27,26 @@ which something stands on a derived key — a relational `@interface` whose vari
 view, say — is not built without the tags that declare it. Pass `indexes: true` to derive
 which view columns are backed by an index (see "Index-backed columns").
 
+## Which views are read
+
+A view of the service's schemas is derived when it is on the surface the service's role
+sees:
+
+- a plain view some column of which the role may `SELECT`;
+- a plain view the role may not read, whose row type is the result — alone or as a
+  `SETOF` — of a function in the service's schemas that the role may `EXECUTE`: the type
+  is published as that function's result, and its key and relations are the surface's
+  whether or not the role may select from the view;
+- every materialized view.
+
+A plain view the role reads is planned on the service's own connection. A plain view
+reached only through a function, and a materialized view's defining query, are planned
+on the service's privileged connection (`superuserConnectionString`; a role that may read
+the sources is the whole requirement), since `EXPLAIN` asks for the privilege the role
+lacks. Where the service names no privileged connection, such a view is listed in the
+report's `skipped` with the reason. A plain view reached neither way — no readable
+column, no executable function of the service's schemas returning its rows — is not read.
+
 ## Row identity
 
 A view's `@primaryKey` is a set of its columns that no two rows share and that is

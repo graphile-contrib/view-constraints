@@ -26,13 +26,17 @@ import {
 
 /**
  * Creates `database`, runs `setup` in it, and hands `run` a PostGraphile service over
- * it; the database is dropped afterwards, whatever `run` did.
+ * it; the database is dropped afterwards, whatever `run` did. With `role`, the role is
+ * created (with login) before `setup` runs, so `setup` can grant to it; the service then
+ * connects as that role and names the setup's own user as its privileged connection, and
+ * the role is dropped with the database.
  */
 async function withLabDatabase(
   database: string,
   schema: string,
   setup: string,
-  run: (service: ReturnType<typeof makePgService>) => Promise<void>
+  run: (service: ReturnType<typeof makePgService>) => Promise<void>,
+  role?: string
 ): Promise<void> {
   const host = process.env['PGHOST'] ?? '127.0.0.1'
   const port = process.env['PGPORT'] ?? '5432'
@@ -45,6 +49,10 @@ async function withLabDatabase(
   let service: ReturnType<typeof makePgService> | undefined
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`)
+    if (role !== undefined) {
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await admin.query(`CREATE ROLE ${role} LOGIN`)
+    }
     await admin.query(`CREATE DATABASE ${database}`)
     const lab = new pg.Client({ connectionString: labUrl })
     await lab.connect()
@@ -53,12 +61,20 @@ async function withLabDatabase(
     } finally {
       await lab.end()
     }
-    service = makePgService({ connectionString: labUrl, schemas: [schema] })
+    service =
+      role === undefined
+        ? makePgService({ connectionString: labUrl, schemas: [schema] })
+        : makePgService({
+            connectionString: `postgres://${role}@${host}:${port}/${database}`,
+            superuserConnectionString: labUrl,
+            schemas: [schema]
+          })
     await run(service)
   } finally {
     await service?.release?.()
     await backendsGone(admin, database)
     await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`).catch(() => undefined)
+    if (role !== undefined) await admin.query(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined)
     await admin.end()
   }
 }
@@ -530,5 +546,98 @@ test('a relation is derived through EXISTS filters, a union, a grouping and plai
       // The merged column is no reference at all, and the plan's own refusal names it.
       assert.deepEqual(derivedOf('v_full_join').columnRefusals, ['not-a-column-reference'])
     }
+  )
+})
+
+// A view's row type is on the surface without SELECT on the view when a function the role
+// may execute returns it: the role reads the row only through that door. Such a view is
+// derived as any plain view is, its plan taken on the privileged connection; a view the
+// role neither reads nor is handed by an executable function of the surface's schemas
+// stays out.
+test('a view reached only through an executable function is derived, and one reached by neither is not', async () => {
+  await withLabDatabase(
+    'view_constraints_door',
+    'door_lab',
+    `
+      create schema door_lab;
+      create schema door_base;
+      create table door_base.room (id bigint primary key, code text not null unique);
+      create table door_base.participant (
+        id bigint primary key,
+        room_id bigint not null references door_base.room(id)
+      );
+      create table door_base.lobby (id bigint primary key);
+      create table door_base.vault (id bigint primary key);
+      create table door_base.sealed (id bigint primary key);
+      create view door_lab.room as select id, code from door_base.room;
+      create function door_lab.room_by_code(p_code text) returns door_lab.room
+        language sql stable security definer
+        as 'select * from door_lab.room where code = p_code';
+      create view door_lab.lobby as select id from door_base.lobby;
+      create function door_lab.open_lobbies() returns setof door_lab.lobby
+        language sql stable security definer as 'select * from door_lab.lobby';
+      create view door_lab.participant as select id, room_id from door_base.participant;
+      -- Neither readable nor returned by a function of the surface: one schema the service
+      -- does not introspect hands it out.
+      create view door_lab.vault as select id from door_base.vault;
+      create function door_base.any_vault() returns door_lab.vault
+        language sql stable security definer as 'select * from door_lab.vault limit 1';
+      -- Returned by a function of the surface the role may not execute.
+      create view door_lab.sealed as select id from door_base.sealed;
+      create function door_lab.sealed_one() returns door_lab.sealed
+        language sql stable security definer as 'select * from door_lab.sealed limit 1';
+      revoke execute on function door_lab.sealed_one() from public;
+      grant usage on schema door_lab to door_user;
+      grant select on door_lab.participant to door_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      const { schema } = await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      const derivedOf = (view: string) =>
+        report.views.find((entry) => entry.derived.view === view)?.derived
+      assert.deepEqual(report.failures, [])
+      assert.deepEqual(report.skipped, [])
+      assert.equal(derivedOf('room')?.primaryKey?.tag, 'id')
+      assert.equal(derivedOf('lobby')?.primaryKey?.tag, 'id')
+      assert.equal(derivedOf('participant')?.primaryKey?.tag, 'id')
+      assert.ok(
+        derivedOf('participant')?.foreignKeys.some(
+          (key) => key.tag === '(room_id) references door_lab.room (id)'
+        ),
+        JSON.stringify(derivedOf('participant')?.foreignKeys.map((key) => key.tag))
+      )
+      assert.equal(derivedOf('vault'), undefined)
+      assert.equal(derivedOf('sealed'), undefined)
+
+      const fields = (name: string): Record<string, { type: unknown }> => {
+        const type = schema.getType(name)
+        assert.ok(type && isObjectType(type), name)
+        return type.getFields()
+      }
+      // The door's row is identified: its key is non-null.
+      assert.equal(String(fields('Room')['rowId']?.type), 'BigInt!')
+      assert.equal(String(fields('Lobby')['rowId']?.type), 'BigInt!')
+      // The relation is declared both ways, and each side reaches the schema as the role's
+      // permissions allow: the door's row leads to the children the role may read, while
+      // `PgRBACPlugin` withholds the child's field to a row the role may not select.
+      assert.ok('participantsByRoomId' in fields('Room'), Object.keys(fields('Room')).join())
+      assert.ok(
+        !('roomByRoomId' in fields('Participant')),
+        Object.keys(fields('Participant')).join()
+      )
+    },
+    'door_user'
   )
 })

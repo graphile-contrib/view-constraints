@@ -32,6 +32,12 @@ export interface ViewRow {
   relkind: 'v' | 'm'
   definition: string | null
   columns: { name: string; type_id: number; type_mod: number }[]
+  /**
+   * Whether this role may read some column of it. A plain view that is not readable is
+   * here because a function of the surface hands its rows out, and is planned on the
+   * privileged connection.
+   */
+  selectable: boolean
 }
 
 interface ForeignKeyRow {
@@ -73,8 +79,15 @@ interface ColumnRow {
 // is not the view's select list, and asking for one costs the answer anyway —
 // PostgreSQL stops flattening the view into the outer query and prints `Subquery Scan
 // on <view>`, whose `Output` names the view's own columns and no base relation at
-// all. So the whole list is asked for, and a view none of whose columns this role may
-// read is skipped as none of this surface's business.
+// all. So the whole list is asked for.
+//
+// A plain view is this surface's business when the role may read some column of it, or
+// when a function of the service's schemas that the role may execute returns the view's
+// row type (alone or as a set): the row type is then published as that function's result,
+// and its key and relations are the surface's whether or not the role may select from
+// the view. Such a door view is planned on the privileged connection, as a materialized
+// view's defining query is, since `EXPLAIN` checks the same privilege a `SELECT` does. A
+// view reached neither way is skipped as none of this surface's business.
 //
 // A materialized view is never skipped that way, because the two privileges point in
 // opposite directions: the role that may read the stored copy is usually exactly the
@@ -96,18 +109,31 @@ const VIEW_QUERY = `
           FROM pg_attribute attribute
           WHERE attribute.attrelid = class.oid
             AND attribute.attnum > 0
-            AND NOT attribute.attisdropped) AS columns
+            AND NOT attribute.attisdropped) AS columns,
+         access.selectable AS selectable
   FROM pg_class class
            JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+           CROSS JOIN LATERAL (
+             SELECT EXISTS (SELECT 1
+                            FROM pg_attribute attribute
+                            WHERE attribute.attrelid = class.oid
+                              AND attribute.attnum > 0
+                              AND NOT attribute.attisdropped
+                              AND has_column_privilege(class.oid, attribute.attnum, 'SELECT'))
+                      AS selectable
+           ) access
   WHERE class.relkind IN ('v', 'm')
     AND namespace.nspname = ANY ($1)
     AND (class.relkind = 'm'
+         OR access.selectable
          OR EXISTS (SELECT 1
-                    FROM pg_attribute attribute
-                    WHERE attribute.attrelid = class.oid
-                      AND attribute.attnum > 0
-                      AND NOT attribute.attisdropped
-                      AND has_column_privilege(class.oid, attribute.attnum, 'SELECT')))
+                    FROM pg_proc procedure
+                             JOIN pg_namespace procedure_namespace
+                                  ON procedure_namespace.oid = procedure.pronamespace
+                    WHERE procedure.prorettype = class.reltype
+                      AND procedure.prokind = 'f'
+                      AND procedure_namespace.nspname = ANY ($1)
+                      AND has_function_privilege(procedure.oid, 'EXECUTE')))
   ORDER BY 1, 2`
 
 // The tables of the schemas asked about, whose own foreign keys may be led to a
@@ -877,6 +903,16 @@ export const NO_PRIVILEGED_CONNECTION_REASON =
   'no privileged connection to plan it with (pgService superuserConnectionString)'
 
 /**
+ * Why a plain view the role may not read, but whose rows a function of the surface hands
+ * out, was left unplanned when the service names no privileged connection: `EXPLAIN` of
+ * the view asks for the privilege the role does not have.
+ */
+const NO_PRIVILEGED_CONNECTION_FOR_A_DOOR_REASON =
+  'view returned by a function this role may execute, but not readable by it: it is ' +
+  'planned on a privileged connection, and this service configures none ' +
+  '(pgService superuserConnectionString)'
+
+/**
  * Why the views' stored rewrite trees were left unread: the `pg_node_tree` format is
  * PostgreSQL-internal, and a major the reader has not been checked against is not read
  * at all. Said out loud because the tree is what a `WITH` query's columns and a column's
@@ -934,11 +970,13 @@ function treeSchemasOf(schemas: readonly string[], views: readonly ViewSourceRow
 }
 
 /**
- * `privilegedQuery` plans a materialized view's defining query, and nothing else.
- * A plain view is planned on `query` — the surface's own connection — because it
- * needs nothing more: `EXPLAIN` over a view runs with the view owner's rights on the
- * bases, exactly as a `SELECT` from it does. Widening that to the privileged
- * connection would hand this reader a reach over the sources it has no question for.
+ * `privilegedQuery` plans a materialized view's defining query and a plain view the role
+ * may not read but a function of the surface returns (see `VIEW_QUERY`), and nothing
+ * else. A plain view the role may read is planned on `query` — the surface's own
+ * connection — because it needs nothing more: `EXPLAIN` over a view runs with the view
+ * owner's rights on the bases, exactly as a `SELECT` from it does. Widening that to the
+ * privileged connection would hand this reader a reach over the sources it has no
+ * question for.
  */
 export async function collectViewConstraints(
   query: RunQuery,
@@ -973,13 +1011,16 @@ export async function collectViewConstraints(
       typeMod: column.type_mod
     }))
     if (columns.length === 0) continue
-    const explain = view.relkind === 'm' ? privilegedQuery : query
+    const explain = view.relkind === 'm' || !view.selectable ? privilegedQuery : query
     if (!explain) {
       skipped.push({
         schema: view.schema,
         view: view.view,
         relkind: view.relkind,
-        reason: NO_PRIVILEGED_CONNECTION_REASON
+        reason:
+          view.relkind === 'm'
+            ? NO_PRIVILEGED_CONNECTION_REASON
+            : NO_PRIVILEGED_CONNECTION_FOR_A_DOOR_REASON
       })
       continue
     }
