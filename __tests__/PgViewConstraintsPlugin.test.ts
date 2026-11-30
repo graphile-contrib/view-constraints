@@ -25,12 +25,14 @@ import {
   castPreservesNonNull,
   deriveProjectionRelations,
   deriveViewConstraints,
+  RELATION_REFUSALS,
   relationIndexBacked,
   TARGET_REFUSALS,
   valuePreservingCast
 } from '../src/PgViewConstraintsPlugin/derive.ts'
 import type {
   CatalogRelation,
+  RelationRefusal,
   TableDerivation,
   TargetRefusal,
   TypeCoercions,
@@ -112,7 +114,13 @@ interface Fixture {
     /** Each view column's traced base column, by position, from the stored tree. */
     treeColumns: Record<
       string,
-      { schema: string; relation: string; column: string; relkind: string }
+      {
+        schema: string
+        relation: string
+        column: string
+        relkind: string
+        throughView: boolean
+      }
     >
     /** Columns the view reads from a `WITH` query it inlines, refused whatever the plan. */
     optionallyFlattenedColumns: number[]
@@ -181,6 +189,7 @@ function derive(
   unique: string | null
   planRefusal: PlanRefusal | null
   refusals: (ColumnRefusal | null)[]
+  relationRefusals: (RelationRefusal | null)[]
   notes: string[]
 } {
   const view = fixture.views.find(
@@ -244,6 +253,7 @@ function derive(
     unique: derivation.unique?.tag ?? null,
     planRefusal: derivation.planRefusal,
     refusals: derivation.columnRefusals,
+    relationRefusals: derivation.relationRefusals,
     notes: derivation.notes
   }
 }
@@ -267,6 +277,11 @@ interface Case {
    * index-backed, otherwise the named reason. Left out on the cases that do not assert it.
    */
   indexBacked?: Record<string, true | string>
+  /**
+   * Why a column that reaches a relation is led to no key of it, by column. Left out on
+   * the cases where no column is, which is asserted to be none.
+   */
+  relationRefusals?: Record<string, RelationRefusal>
   /**
    * A whole-plan refusal a reader on another PostgreSQL major gives this view instead of
    * the expectations above, which is accepted. A plan shape that moved between majors
@@ -518,7 +533,8 @@ const CASES: Case[] = [
     // `id` is the primary key of two different tables: nothing is true of both.
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_null_branch',
@@ -526,7 +542,8 @@ const CASES: Case[] = [
     origins: ['id=refund.id|tx.id', 'bank_id=tx.bank_id'],
     notNull: ['id'],
     foreignKeys: ['(bank_id) references lab.bank (id)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_unreadable_branch',
@@ -534,7 +551,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=—'],
     notNull: ['id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
 
   // ── Negative: everything that looks like proxying and is not ───────────────────
@@ -584,7 +602,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'id,cur_code'
+    primaryKey: 'id,cur_code',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_self_join',
@@ -654,7 +673,8 @@ const CASES: Case[] = [
     origins: ['id=refund.id|tx.id', 'cur_code=tx.cur_code'],
     notNull: ['id'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_grouping_sets',
@@ -723,7 +743,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_limited',
@@ -731,7 +752,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_distinct',
@@ -741,7 +763,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'id,cur_code'
+    primaryKey: 'id,cur_code',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_cte_reordered_scans',
@@ -847,7 +870,8 @@ const CASES: Case[] = [
     // branch proves it never NULL its own way.
     notNull: ['id', 'cur_code', 'amount'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_barrier_union',
@@ -855,7 +879,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_barrier_union_ordered',
@@ -865,7 +890,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code', 'amount=—'],
     notNull: ['id', 'cur_code', 'amount'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_barrier_union_ordered',
@@ -875,7 +901,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_barrier_computed',
@@ -891,7 +918,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id', 'loud=—'],
     notNull: ['id'],
     foreignKeys: ['(id) references lab.tx (id)'],
-    primaryKey: 'id'
+    primaryKey: 'id',
+    relationRefusals: { loud: 'through-an-unfollowed-view' }
   },
   {
     view: 'v_barrier_narrowing',
@@ -946,7 +974,8 @@ const CASES: Case[] = [
     // descends such a scan position for position, so the columns are read where that
     // major's branches line up; a wrapped shape whose branches do not is refused whole,
     // and both answers hold back rather than claim.
-    alsoPlanRefusal: 'set-operation-not-a-select-list'
+    alsoPlanRefusal: 'set-operation-not-a-select-list',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_intersect',
@@ -955,7 +984,8 @@ const CASES: Case[] = [
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
     primaryKey: null,
-    alsoPlanRefusal: 'set-operation-not-a-select-list'
+    alsoPlanRefusal: 'set-operation-not-a-select-list',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_grouped',
@@ -966,7 +996,8 @@ const CASES: Case[] = [
     origins: ['sid=refund.id|tx.id', 'cur_code=refund.cur_code|tx.cur_code', 'total=—', 'n=—'],
     notNull: ['sid', 'cur_code', 'total', 'n'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'sid,cur_code'
+    primaryKey: 'sid,cur_code',
+    relationRefusals: { sid: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_nested',
@@ -977,7 +1008,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_edge',
@@ -985,7 +1017,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_over_union_view',
@@ -996,7 +1029,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'id,cur_code'
+    primaryKey: 'id,cur_code',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_union_over_union_view',
@@ -1006,7 +1040,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'n=—'],
     notNull: ['id', 'n'],
     foreignKeys: [],
-    primaryKey: 'id'
+    primaryKey: 'id',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_repeated_position',
@@ -1016,7 +1051,11 @@ const CASES: Case[] = [
     origins: ['first_id=tx.id|wallet.id', 'second_id=tx.id|wallet.id'],
     notNull: ['first_id', 'second_id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: {
+      first_id: 'union-branches-share-no-key',
+      second_id: 'union-branches-share-no-key'
+    }
   },
   {
     view: 'v_union_spelling_twice',
@@ -1049,7 +1088,11 @@ const CASES: Case[] = [
     notNull: ['n'],
     foreignKeys: [],
     primaryKey: null,
-    unique: 'first_id,second_id'
+    unique: 'first_id,second_id',
+    relationRefusals: {
+      first_id: 'through-an-unfollowed-view',
+      second_id: 'through-an-unfollowed-view'
+    }
   },
   {
     view: 'v_union_edge_distinct',
@@ -1057,7 +1100,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'id,cur_code'
+    primaryKey: 'id,cur_code',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_link_over_union_distinct',
@@ -1065,7 +1109,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'id,cur_code'
+    primaryKey: 'id,cur_code',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_published_over_union_distinct',
@@ -1075,7 +1120,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id|wallet.id', 'n=—'],
     notNull: ['id', 'n'],
     foreignKeys: [],
-    primaryKey: 'id'
+    primaryKey: 'id',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_recursive',
@@ -1591,7 +1637,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code'],
     notNull: ['source', 'id', 'cur_code'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'source,id'
+    primaryKey: 'source,id',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_discriminated_joined',
@@ -1599,7 +1646,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=sale.id|tx.id', 'code=store.code|tx.cur_code'],
     notNull: ['source', 'id', 'code'],
     foreignKeys: [],
-    primaryKey: 'source,id'
+    primaryKey: 'source,id',
+    relationRefusals: { id: 'union-branches-share-no-key', code: 'union-branches-share-no-key' }
   },
   {
     view: 'v_barrier_discriminated',
@@ -1607,7 +1655,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id', 'cur_code=tx.cur_code|wallet.cur_code', 'amount=—'],
     notNull: ['source', 'id', 'cur_code', 'amount'],
     foreignKeys: ['(cur_code) references lab.currency (code)'],
-    primaryKey: 'source,id'
+    primaryKey: 'source,id',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_barrier_discriminated',
@@ -1615,7 +1664,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: 'source,id'
+    primaryKey: 'source,id',
+    relationRefusals: { source: 'through-an-unfollowed-view', id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_barrier_discriminated_ordered',
@@ -1623,7 +1673,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: 'source,id'
+    primaryKey: 'source,id',
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_barrier_discriminated_cast',
@@ -1631,7 +1682,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_varchar_lengths',
@@ -1639,7 +1691,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_same_literal',
@@ -1647,7 +1700,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_numeric_literal',
@@ -1655,7 +1709,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['source', 'id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_null_discriminator',
@@ -1663,7 +1718,8 @@ const CASES: Case[] = [
     origins: ['source=—', 'id=tx.id|wallet.id'],
     notNull: ['id'],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_union_discriminated_unkeyed',
@@ -1895,7 +1951,8 @@ const CASES: Case[] = [
     origins: ['id=tx.id', 'bank_filled=—'],
     notNull: ['id', 'bank_filled'],
     foreignKeys: ['(id) references lab.tx (id)'],
-    primaryKey: 'id'
+    primaryKey: 'id',
+    relationRefusals: { bank_filled: 'through-an-unfollowed-view' }
   },
   {
     view: 'v_expr_ordered_aggregate',
@@ -1915,7 +1972,8 @@ const CASES: Case[] = [
     origins: ['id=refund.id', 'n=—'],
     notNull: ['id'],
     foreignKeys: ['(id) references lab.refund (id)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { n: 'through-an-unfollowed-view' }
   },
   {
     view: 'v_expr_group_over_join',
@@ -1925,7 +1983,8 @@ const CASES: Case[] = [
     origins: ['id=refund.id', 'n=—'],
     notNull: ['id', 'n'],
     foreignKeys: ['(id) references lab.refund (id)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { n: 'through-an-unfollowed-view' }
   },
 
   // ── What a cast preserves, and what it does not ───────────────────────────────
@@ -2091,10 +2150,12 @@ const CASES: Case[] = [
     view: 'v_cte_cross_src2',
     about:
       'a view over a materialized `WITH` query it does not define reads no column off ' +
-      'it: its own tree names no such query, and the source’s is not its to read',
+      'it: its own tree names no such query, and the source’s is not its to read. Its ' +
+      'relation is the stored trees’: the view’s traces `k` to `v_cte_cross_mid`, whose ' +
+      'own tree traces it on to `need.id`, which no plan writes',
     origins: ['k=—', 'x=—'],
     notNull: [],
-    foreignKeys: [],
+    foreignKeys: ['(k) references lab.need (id)'],
     primaryKey: null
   },
   {
@@ -2188,10 +2249,12 @@ const CASES: Case[] = [
     view: 'v_cte_swap_fk',
     about:
       'and with a key: the swapped foreign scan would read `ref` where the view means ' +
-      '`plain`, leading a foreign key the rows do not carry — refused',
+      '`plain`, leading a foreign key the rows do not carry — refused. The stored trees, ' +
+      'followed through the source view, trace each column to the position it really is: ' +
+      '`sp` to `child.ref`, whose key is led, and `sq` to `child.plain`, which has none',
     origins: ['op=child.plain', 'sq=—', 'sp=—'],
     notNull: ['op'],
-    foreignKeys: [],
+    foreignKeys: ['(sp) references lab.parent (id)'],
     primaryKey: null
   },
   {
@@ -2312,7 +2375,16 @@ const CASES: Case[] = [
     origins: ['aid=need.id', 'c=—', 'n=—', 'f=—', 'g=—', 'cs=—', 'co=—', 'gr=—'],
     notNull: ['aid'],
     foreignKeys: ['(aid) references lab.need (id)'],
-    primaryKey: 'aid'
+    primaryKey: 'aid',
+    relationRefusals: {
+      c: 'through-an-unfollowed-view',
+      n: 'through-an-unfollowed-view',
+      f: 'through-an-unfollowed-view',
+      g: 'through-an-unfollowed-view',
+      cs: 'through-an-unfollowed-view',
+      co: 'through-an-unfollowed-view',
+      gr: 'through-an-unfollowed-view'
+    }
   },
   {
     view: 'v_oj_full',
@@ -2320,7 +2392,8 @@ const CASES: Case[] = [
     origins: ['aid=need.id', 'c=—', 'n=—'],
     notNull: [],
     foreignKeys: ['(aid) references lab.need (id)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { c: 'through-an-unfollowed-view', n: 'through-an-unfollowed-view' }
   },
   {
     view: 'v_oj_above',
@@ -2354,7 +2427,8 @@ const CASES: Case[] = [
     origins: ['aid=need.id', 'src=—'],
     notNull: ['aid'],
     foreignKeys: ['(aid) references lab.need (id)'],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { src: 'through-an-unfollowed-view' }
   },
 
   // ── Index-backed columns ─────────────────────────────────────────────────────
@@ -2520,7 +2594,8 @@ const CASES: Case[] = [
     notNull: ['id'],
     foreignKeys: [],
     primaryKey: null,
-    indexBacked: { id: 'no-index-on-base-column' }
+    indexBacked: { id: 'no-index-on-base-column' },
+    relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
     view: 'v_over_m_idx',
@@ -2531,7 +2606,8 @@ const CASES: Case[] = [
     notNull: [],
     foreignKeys: [],
     primaryKey: null,
-    indexBacked: { id: 'no-index-on-base-column', later: true }
+    indexBacked: { id: 'no-index-on-base-column', later: true },
+    relationRefusals: { id: 'through-a-materialized-view', later: 'through-a-materialized-view' }
   },
   {
     view: 'm_idx',
@@ -2617,6 +2693,126 @@ const CASES: Case[] = [
     foreignKeys: ['(a,b) references lab.idx_pair_target (a,b)'],
     primaryKey: null,
     indexBacked: { a: true, b: true }
+  },
+  // ── A relation through EXISTS filters, a union, and views the plan cannot read ──
+  {
+    view: 'v_route_live',
+    about: 'the plain view a grouping view below reads `route` through',
+    origins: ['id=route.id', 'cur_code=route.cur_code', 'amount=route.amount'],
+    notNull: ['id', 'cur_code', 'amount'],
+    foreignKeys: ['(cur_code) references lab.currency (code)', '(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'v_route_live_again',
+    about: 'a plain view over that one: the second hop',
+    origins: ['id=route.id', 'cur_code=route.cur_code', 'amount=route.amount'],
+    notNull: ['id', 'cur_code', 'amount'],
+    foreignKeys: ['(cur_code) references lab.currency (code)', '(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'v_route_renamed',
+    about: 'a plain view that renames the column: still a bare reference',
+    origins: ['id=route.id', 'code=route.cur_code', 'amount=route.amount'],
+    notNull: ['id', 'code', 'amount'],
+    foreignKeys: ['(code) references lab.currency (code)', '(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'v_route_wrapped',
+    about: 'a plain view that wraps the column in an expression, which no key hangs on',
+    origins: ['id=route.id', 'cur_code=—', 'amount=route.amount'],
+    notNull: ['id', 'amount'],
+    foreignKeys: ['(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'm_route',
+    about: 'the materialized view a grouping view below reads: its own relations are its query’s',
+    origins: ['id=route.id', 'cur_code=route.cur_code', 'amount=route.amount'],
+    notNull: ['id', 'cur_code', 'amount'],
+    foreignKeys: ['(cur_code) references lab.currency (code)', '(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'v_route_exists',
+    about:
+      'the base relation joined to another and filtered by EXISTS and NOT EXISTS: the ' +
+      'filters drop rows and change no value, so every key the base columns carry stands',
+    origins: ['id=route.id', 'cur_code=route.cur_code', 'title=currency.title'],
+    notNull: ['id', 'cur_code', 'title'],
+    foreignKeys: ['(cur_code) references lab.currency (code)', '(id) references lab.route (id)'],
+    primaryKey: 'id'
+  },
+  {
+    view: 'v_route_grouped_one_hop',
+    about:
+      'a grouping `WITH` query over a plain view: the plan refuses the group key, and the ' +
+      'stored trees — the view’s, then `v_route_live`’s — trace it to `route.cur_code`',
+    origins: ['cur_code=—', 'n=—'],
+    notNull: [],
+    foreignKeys: ['(cur_code) references lab.currency (code)'],
+    primaryKey: null
+  },
+  {
+    view: 'v_route_grouped_two_hops',
+    about: 'the same through two plain views, each by its own tree',
+    origins: ['cur_code=—', 'n=—'],
+    notNull: [],
+    foreignKeys: ['(cur_code) references lab.currency (code)'],
+    primaryKey: null
+  },
+  {
+    view: 'v_route_grouped_renamed',
+    about: 'the same through a view that renames the column: the trace follows the position',
+    origins: ['code=—', 'n=—'],
+    notNull: [],
+    foreignKeys: ['(code) references lab.currency (code)'],
+    primaryKey: null
+  },
+  {
+    view: 'v_route_grouped_wrapped',
+    about:
+      'the view under it wraps the column in an expression, which its tree traces to ' +
+      'nothing: no relation, and the reason is named',
+    origins: ['cur_code=—', 'n=—'],
+    notNull: [],
+    foreignKeys: [],
+    primaryKey: null,
+    relationRefusals: { cur_code: 'through-an-unfollowed-view' }
+  },
+  {
+    view: 'v_route_grouped_materialized',
+    about:
+      'a materialized view under it is never crossed: its stored row outlives the row ' +
+      'its source’s key referenced',
+    origins: ['cur_code=—', 'n=—'],
+    notNull: [],
+    foreignKeys: [],
+    primaryKey: null,
+    relationRefusals: { cur_code: 'through-a-materialized-view' }
+  },
+  {
+    view: 'v_union_different_targets',
+    about:
+      'a UNION ALL whose branches reference different tables: no key holds of both, so ' +
+      'none is led, and the reason is named',
+    origins: ['code=store.region_code|tx.cur_code'],
+    notNull: ['code'],
+    foreignKeys: [],
+    primaryKey: null,
+    relationRefusals: { code: 'union-branches-share-no-key' }
+  },
+  {
+    view: 'v_full_join_using',
+    about:
+      'an outer join’s merged `USING` column is either side’s value, one of which carries ' +
+      'no key: the plan prints a `COALESCE` and the tree traces nothing, so no relation',
+    origins: ['cur_code=—'],
+    notNull: [],
+    foreignKeys: [],
+    primaryKey: null
   }
 ]
 
@@ -2636,6 +2832,14 @@ for (const testCase of CASES) {
     assert.deepEqual(derived.foreignKeys, testCase.foreignKeys)
     assert.equal(derived.primaryKey, testCase.primaryKey)
     assert.equal(derived.unique, testCase.unique ?? null)
+    assert.deepEqual(
+      Object.fromEntries(
+        derived.relationRefusals.flatMap((refusal, index) =>
+          refusal === null ? [] : [[derived.origins?.[index]?.split('=')[0] ?? '?', refusal]]
+        )
+      ),
+      testCase.relationRefusals ?? {}
+    )
     if (testCase.indexBacked !== undefined) {
       assert.deepEqual(
         Object.fromEntries(
@@ -2755,7 +2959,9 @@ test('where the plan and the stored tree name different base columns, the column
     coercions,
     true,
     // The tree traces column 0 to a different base table than the plan did.
-    new Map([[0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r' }]])
+    new Map([
+      [0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
+    ])
   )
   assert.equal(derived.columns[0], 'id')
   assert.equal(derived.origins?.[0], null)
@@ -3632,6 +3838,29 @@ test('every refusal of a lab view is one of the closed list', () => {
   }
 })
 
+// A column that reaches a relation and is led to no key of it says why, from a list as
+// closed as the others, and each reason has a lab view that gives it.
+const RELATION_REFUSAL_CASES: Record<RelationRefusal, string> = {
+  'union-branches-share-no-key': 'v_union_different_targets',
+  'through-a-materialized-view': 'v_route_grouped_materialized',
+  'through-an-unfollowed-view': 'v_route_grouped_wrapped'
+}
+
+test('every relation refusal is one of the closed list, and each has the lab view that gives it', () => {
+  assert.deepEqual(
+    Object.keys(RELATION_REFUSAL_CASES).sort(),
+    Object.keys(RELATION_REFUSALS).sort()
+  )
+  for (const [refusal, view] of Object.entries(RELATION_REFUSAL_CASES)) {
+    assert.ok(derive(view).relationRefusals.includes(refusal as RelationRefusal), view)
+  }
+  for (const testCase of CASES) {
+    for (const refusal of derive(testCase.view).relationRefusals) {
+      if (refusal) assert.ok(refusal in RELATION_REFUSALS, refusal)
+    }
+  }
+})
+
 test('every index-backing reason names a lab view, and no lab view names another', () => {
   // The three conditions a column can fail, beside the step-1 refusals that leave it
   // without a base column at all. The list is closed like the two refusal lists: a
@@ -4459,6 +4688,7 @@ test('@backedBy names the real foreign keys behind a plain view relation, and no
     {
       schema: 'lab',
       relation: name,
+      relkind: 'r',
       foreignKeys,
       uniqueKeys,
       partialIndexes: [],

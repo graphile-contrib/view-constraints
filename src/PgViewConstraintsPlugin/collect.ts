@@ -11,6 +11,7 @@ import type {
   DeclaredRowIdentity,
   PublishedAsEnumeration,
   TableDerivation,
+  TreeColumn,
   TypeCoercions,
   ViewColumn,
   ViewDerivation
@@ -54,6 +55,7 @@ interface UniqueKeyRow {
 interface ColumnRow {
   schema: string
   relation: string
+  relkind: string
   column_name: string
   type_id: number
   type_mod: number
@@ -304,6 +306,7 @@ const VIEW_ACTION_QUERY = `
 const COLUMN_QUERY = `
   SELECT namespace.nspname     AS schema,
          class.relname         AS relation,
+         class.relkind::text   AS relkind,
          attribute.attname::text AS column_name,
          attribute.atttypid::int AS type_id,
          attribute.atttypmod   AS type_mod,
@@ -389,26 +392,28 @@ export async function readCatalogRelations(
   includeIndexes = false
 ): Promise<Map<string, CatalogRelation>> {
   const catalog = new Map<string, CatalogRelation>()
-  const relationOf = (schema: string, relation: string): CatalogRelation => {
-    const key = `${schema}.${relation}`
-    let found = catalog.get(key)
-    if (!found) {
-      found = {
-        schema,
-        relation,
+  // Every relation the later queries describe is a relation with columns, read first with
+  // its kind; one this reader read no column of is not in the catalog and is skipped.
+  const relationOf = (schema: string, relation: string): CatalogRelation | undefined =>
+    catalog.get(`${schema}.${relation}`)
+
+  for (const row of await query<ColumnRow>(COLUMN_QUERY)) {
+    const key = `${row.schema}.${row.relation}`
+    let relation = catalog.get(key)
+    if (!relation) {
+      relation = {
+        schema: row.schema,
+        relation: row.relation,
+        relkind: row.relkind,
         foreignKeys: [],
         uniqueKeys: [],
         partialIndexes: [],
         indexes: [],
         columns: new Map()
       }
-      catalog.set(key, found)
+      catalog.set(key, relation)
     }
-    return found
-  }
-
-  for (const row of await query<ColumnRow>(COLUMN_QUERY)) {
-    relationOf(row.schema, row.relation).columns.set(row.column_name, {
+    relation.columns.set(row.column_name, {
       typeId: row.type_id,
       typeMod: row.type_mod,
       notNull: row.not_null
@@ -422,10 +427,10 @@ export async function readCatalogRelations(
       foreignRelation: row.foreign_relation,
       foreignColumns: row.foreign_columns
     }
-    relationOf(row.schema, row.relation).foreignKeys.push(foreignKey)
+    relationOf(row.schema, row.relation)?.foreignKeys.push(foreignKey)
   }
   for (const row of await query<UniqueKeyRow>(UNIQUE_KEY_QUERY)) {
-    relationOf(row.schema, row.relation).uniqueKeys.push({
+    relationOf(row.schema, row.relation)?.uniqueKeys.push({
       name: row.index_name,
       isPrimary: row.is_primary,
       columns: row.columns
@@ -437,7 +442,7 @@ export async function readCatalogRelations(
     index_name: string
     predicate: string
   }>(PARTIAL_INDEX_QUERY)) {
-    relationOf(row.schema, row.relation).partialIndexes.push({
+    relationOf(row.schema, row.relation)?.partialIndexes.push({
       name: row.index_name,
       predicate: row.predicate
     })
@@ -451,7 +456,7 @@ export async function readCatalogRelations(
       partial: boolean
       key_columns: string[] | null
     }>(INDEX_QUERY)) {
-      relationOf(row.schema, row.relation).indexes.push({
+      relationOf(row.schema, row.relation)?.indexes.push({
         name: row.index_name,
         keyColumns: row.key_columns ?? [],
         usable: row.usable === true,
@@ -579,15 +584,6 @@ export interface ViewTreeFacts {
   distinctOn: boolean
 }
 
-/** One base column a view column's stored tree traced it to. */
-export interface TreeColumn {
-  schema: string
-  relation: string
-  column: string
-  /** `pg_class.relkind` of the relation — a base table or a view the tree stops at. */
-  relkind: string
-}
-
 // The oid, schema, relation and column names of every relation, so a stored tree's
 // `resorigtbl`/`resorigcol` (an oid and an attribute number) resolves to the base
 // column it names.
@@ -641,22 +637,41 @@ export async function readRelationOids(query: RunQuery): Promise<RelationOidInde
   return index
 }
 
-/** Resolves each of a view's tree origins to the base column it names, by position. */
+/**
+ * Resolves each of a view's tree origins to the relation it names, by position, and
+ * follows an origin that names a plain view on through that view's own stored tree: a
+ * view's column `n` is the `n`-th entry of its select list, and that entry's own
+ * `resorigtbl`/`resorigcol` is where its value came from. The walk is the same reading of
+ * the same field, one view at a time, so a view built on a view built on a table traces to
+ * the table. It never crosses a materialized view — its stored row outlives the row its
+ * source's key referenced — and it ends at a plain view whose tree was not read, or whose
+ * column there is no bare reference (an expression, an aggregate, a set operation's
+ * column), which the parser records with no origin.
+ */
 export function resolveTreeColumns(
   index: RelationOidIndex,
-  origins: ReadonlyMap<number, TreeOrigin>
+  origins: ReadonlyMap<number, TreeOrigin>,
+  trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'treeOrigins'>> = new Map()
 ): Map<number, TreeColumn> {
   const resolved = new Map<number, TreeColumn>()
-  for (const [position, origin] of origins) {
-    const relation = index.get(origin.tableId)
-    const column = relation?.columns.get(origin.attnum)
-    if (relation && column !== undefined) {
-      resolved.set(position, {
-        schema: relation.schema,
-        relation: relation.relation,
-        column,
-        relkind: relation.relkind
-      })
+  for (const [position, start] of origins) {
+    let origin = start
+    let throughView = false
+    for (;;) {
+      const relation = index.get(origin.tableId)
+      const column = relation?.columns.get(origin.attnum)
+      if (!relation || column === undefined) break
+      const here = { schema: relation.schema, relation: relation.relation, column }
+      const tree =
+        relation.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
+      // A view's attribute `n` is its select list's `n`-th entry.
+      const next = tree?.ok === true ? tree.treeOrigins.get(origin.attnum - 1) : undefined
+      if (next === undefined) {
+        resolved.set(position, { ...here, relkind: relation.relkind, throughView })
+        break
+      }
+      throughView = true
+      origin = next
     }
   }
   return resolved
@@ -1013,7 +1028,7 @@ export async function collectViewConstraints(
       catalog,
       coercions,
       deriveUnique,
-      resolveTreeColumns(relationOids, facts?.treeOrigins ?? new Map()),
+      resolveTreeColumns(relationOids, facts?.treeOrigins ?? new Map(), viewTrees),
       facts?.optionallyFlattenedColumns ?? new Set(),
       facts?.neverNullColumns ?? new Set(),
       treeRead,

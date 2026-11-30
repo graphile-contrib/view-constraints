@@ -10,10 +10,10 @@ import { foreignKeyReference, PgViewConstraintsPlugin } from './index.ts'
 import type { ViewConstraintsReport } from './index.ts'
 import { COLUMN_REFUSALS, PLAN_REFUSALS } from './plan-origins.ts'
 import type { ColumnRefusal, PlanRefusal } from './plan-origins.ts'
-import { TARGET_REFUSALS } from './derive.ts'
-import type { TargetRefusal } from './derive.ts'
+import { RELATION_REFUSALS, TARGET_REFUSALS } from './derive.ts'
+import type { RelationRefusal, TargetRefusal } from './derive.ts'
 
-type Refusal = PlanRefusal | ColumnRefusal | TargetRefusal
+type Refusal = PlanRefusal | ColumnRefusal | TargetRefusal | RelationRefusal
 
 /**
  * `preset` with its `PgViewConstraintsPlugin` replaced by a reporting instance: one that
@@ -268,6 +268,11 @@ function renderService(
     const declined = [...new Set(derived.declinedViewTargets.map((target) => target.refusal))]
       .sort()
       .join(' + ')
+    // A column that reaches a relation and is led to no key of it is the fourth category:
+    // "no relation could be proved" beside "nothing to prove".
+    const unrelated = [...new Set(derived.relationRefusals.filter((refusal) => refusal !== null))]
+      .sort()
+      .join(' + ')
     const got =
       `${derived.foreignKeys.length} fk` +
       `${derived.primaryKey ? ', pk' : ''}` +
@@ -277,9 +282,13 @@ function renderService(
     line(
       `     ${derived.schema}.${derived.view} [${kind}] ${read}/${derived.columns.length} columns read` +
         ` — ${got}${refused ? ` — refused: ${refused}` : ''}` +
-        `${declined ? ` — declined: ${declined}` : ''}`
+        `${declined ? ` — declined: ${declined}` : ''}` +
+        `${unrelated ? ` — no relation: ${unrelated}` : ''}`
     )
     for (const refusal of derived.columnRefusals) {
+      if (refusal) census.set(refusal, (census.get(refusal) ?? 0) + 1)
+    }
+    for (const refusal of derived.relationRefusals) {
       if (refusal) census.set(refusal, (census.get(refusal) ?? 0) + 1)
     }
     if (derived.planRefusal) {
@@ -357,7 +366,8 @@ export class ViewConstraintsReportRenderer {
     for (const refusal of [
       ...Object.keys(PLAN_REFUSALS),
       ...Object.keys(COLUMN_REFUSALS),
-      ...Object.keys(TARGET_REFUSALS)
+      ...Object.keys(TARGET_REFUSALS),
+      ...Object.keys(RELATION_REFUSALS)
     ] as Refusal[]) {
       lines.push(`  ${String(this.census.get(refusal) ?? 0).padStart(5)}  ${refusal}`)
     }
