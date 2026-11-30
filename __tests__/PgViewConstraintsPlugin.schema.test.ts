@@ -641,3 +641,56 @@ test('a view reached only through an executable function is derived, and one rea
     'returned_user'
   )
 })
+
+// A readable view that is the one readable projection of a key keeps the relations led to
+// it when a view returned by a function — one the role may not read — carries the same
+// key: the returned view adds what the role reaches through the function and takes
+// nothing the role already had.
+test('a view returned by a function does not take the relation from the readable projection of the same key', async () => {
+  await withLabDatabase(
+    'view_constraints_returned_projection',
+    'proj_lab',
+    `
+      create schema proj_lab;
+      create table proj_lab.room (id bigint primary key, code text not null);
+      create table proj_lab.booking (
+        id bigint primary key,
+        room_id bigint not null references proj_lab.room(id)
+      );
+      create view proj_lab.room_pub as select id, code from proj_lab.room;
+      create view proj_lab.room_returned as select id from proj_lab.room;
+      create function proj_lab.room_returned_by_id(p_id bigint) returns proj_lab.room_returned
+        language sql stable security definer
+        as 'select * from proj_lab.room_returned where id = p_id';
+      grant usage on schema proj_lab to proj_user;
+      grant select on proj_lab.booking, proj_lab.room_pub to proj_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      const { schema } = await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      const booking = report.tables.find((entry) => entry.derived.table === 'booking')
+      assert.ok(booking)
+      assert.deepEqual(
+        booking.derived.foreignKeys.map((key) => key.tag),
+        ['(room_id) references proj_lab.room_pub (id)'],
+        JSON.stringify(booking.derived.declinedViewTargets)
+      )
+      const type = schema.getType('Booking')
+      assert.ok(type && isObjectType(type))
+      assert.ok('roomPubByRoomId' in type.getFields(), Object.keys(type.getFields()).join())
+    },
+    'proj_user'
+  )
+})
