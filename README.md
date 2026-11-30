@@ -135,7 +135,7 @@ on the way to the base table, each view by its own tree. The trace takes only a 
 reference: an expression, an aggregate, a set operation's column, and an outer join's merged
 `USING` column — a `COALESCE` of both sides, either of which may hold a value the target does
 not — end it with nothing, and the column's own refusal (`not-a-column-reference`, …) names
-that.
+that. The nulled side of an outer join passes, because a foreign key allows `NULL`.
 
 A column that reaches a relation and is still led to no key of it says why in
 `ViewDerivation.relationRefusals` (`RELATION_REFUSALS`), in the view's notes, and in the

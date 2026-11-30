@@ -506,7 +506,7 @@ function foreignKeyTag(
 /**
  * Where a view's stored tree traces one of its columns (`resorigtbl`, `resorigcol`),
  * followed through every plain view on the way by that view's own stored tree: the
- * relation the trace ends at, and the plain views it crossed, outermost first. It ends
+ * relation the trace ends at, and whether it crossed a plain view. It ends
  * at a table, at a materialized view (never crossed: its stored row is not its source's
  * row), or at a plain view whose own tree does not trace the column further.
  */
@@ -516,7 +516,8 @@ export interface TreeColumn {
   column: string
   /** `pg_class.relkind` of the relation the trace ends at. */
   relkind: string
-  through: { schema: string; relation: string; column: string }[]
+  /** Whether the trace crossed at least one plain view on the way. */
+  throughView: boolean
 }
 
 /**
@@ -656,7 +657,7 @@ export function deriveViewConstraints(
     const sources = origins[index]
     const tree = treeColumns.get(index)
     if (!tree || sources === null || sources.length !== 1) continue
-    if (tree.through.length > 0) continue
+    if (tree.throughView) continue
     if (tree.relkind !== 'r' && tree.relkind !== 'p' && tree.relkind !== 'f') continue
     const origin = sources[0]
     if (!origin) continue

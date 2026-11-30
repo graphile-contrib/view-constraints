@@ -392,30 +392,27 @@ export async function readCatalogRelations(
   includeIndexes = false
 ): Promise<Map<string, CatalogRelation>> {
   const catalog = new Map<string, CatalogRelation>()
-  const relationOf = (schema: string, relation: string): CatalogRelation => {
-    const key = `${schema}.${relation}`
-    let found = catalog.get(key)
-    if (!found) {
-      found = {
-        schema,
-        relation,
-        // Every relation with a column is read with its kind below; one without is a
-        // relation this reader never reads a column of.
-        relkind: '',
+  // Every relation the later queries describe is a relation with columns, read first with
+  // its kind; one this reader read no column of is not in the catalog and is skipped.
+  const relationOf = (schema: string, relation: string): CatalogRelation | undefined =>
+    catalog.get(`${schema}.${relation}`)
+
+  for (const row of await query<ColumnRow>(COLUMN_QUERY)) {
+    const key = `${row.schema}.${row.relation}`
+    let relation = catalog.get(key)
+    if (!relation) {
+      relation = {
+        schema: row.schema,
+        relation: row.relation,
+        relkind: row.relkind,
         foreignKeys: [],
         uniqueKeys: [],
         partialIndexes: [],
         indexes: [],
         columns: new Map()
       }
-      catalog.set(key, found)
+      catalog.set(key, relation)
     }
-    return found
-  }
-
-  for (const row of await query<ColumnRow>(COLUMN_QUERY)) {
-    const relation = relationOf(row.schema, row.relation)
-    relation.relkind = row.relkind
     relation.columns.set(row.column_name, {
       typeId: row.type_id,
       typeMod: row.type_mod,
@@ -430,10 +427,10 @@ export async function readCatalogRelations(
       foreignRelation: row.foreign_relation,
       foreignColumns: row.foreign_columns
     }
-    relationOf(row.schema, row.relation).foreignKeys.push(foreignKey)
+    relationOf(row.schema, row.relation)?.foreignKeys.push(foreignKey)
   }
   for (const row of await query<UniqueKeyRow>(UNIQUE_KEY_QUERY)) {
-    relationOf(row.schema, row.relation).uniqueKeys.push({
+    relationOf(row.schema, row.relation)?.uniqueKeys.push({
       name: row.index_name,
       isPrimary: row.is_primary,
       columns: row.columns
@@ -445,7 +442,7 @@ export async function readCatalogRelations(
     index_name: string
     predicate: string
   }>(PARTIAL_INDEX_QUERY)) {
-    relationOf(row.schema, row.relation).partialIndexes.push({
+    relationOf(row.schema, row.relation)?.partialIndexes.push({
       name: row.index_name,
       predicate: row.predicate
     })
@@ -459,7 +456,7 @@ export async function readCatalogRelations(
       partial: boolean
       key_columns: string[] | null
     }>(INDEX_QUERY)) {
-      relationOf(row.schema, row.relation).indexes.push({
+      relationOf(row.schema, row.relation)?.indexes.push({
         name: row.index_name,
         keyColumns: row.key_columns ?? [],
         usable: row.usable === true,
@@ -641,13 +638,6 @@ export async function readRelationOids(query: RunQuery): Promise<RelationOidInde
 }
 
 /**
- * How many plain views one trace crosses before it stands down. A chain of views is
- * finite and acyclic, so this is a bound on work rather than on what is true: a trace
- * that reaches it ends at the view it stands on, which derives no relation and says so.
- */
-const TREE_VIEW_CROSSINGS = 16
-
-/**
  * Resolves each of a view's tree origins to the relation it names, by position, and
  * follows an origin that names a plain view on through that view's own stored tree: a
  * view's column `n` is the `n`-th entry of its select list, and that entry's own
@@ -666,29 +656,21 @@ export function resolveTreeColumns(
   const resolved = new Map<number, TreeColumn>()
   for (const [position, start] of origins) {
     let origin = start
-    const through: TreeColumn['through'] = []
+    let throughView = false
     for (;;) {
       const relation = index.get(origin.tableId)
       const column = relation?.columns.get(origin.attnum)
-      if (!relation || column === undefined) {
-        // The trace named a relation the catalog does not hold: the last view crossed is
-        // where it stands, or nothing at all where it crossed none.
-        const last = through.pop()
-        if (last) resolved.set(position, { ...last, relkind: 'v', through })
-        break
-      }
+      if (!relation || column === undefined) break
       const here = { schema: relation.schema, relation: relation.relation, column }
       const tree =
-        relation.relkind === 'v' && through.length < TREE_VIEW_CROSSINGS
-          ? trees.get(`${relation.schema}.${relation.relation}`)
-          : undefined
+        relation.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
       // A view's attribute `n` is its select list's `n`-th entry.
       const next = tree?.ok === true ? tree.treeOrigins.get(origin.attnum - 1) : undefined
       if (next === undefined) {
-        resolved.set(position, { ...here, relkind: relation.relkind, through })
+        resolved.set(position, { ...here, relkind: relation.relkind, throughView })
         break
       }
-      through.push(here)
+      throughView = true
       origin = next
     }
   }

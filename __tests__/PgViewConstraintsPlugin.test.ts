@@ -119,7 +119,7 @@ interface Fixture {
         relation: string
         column: string
         relkind: string
-        through: { schema: string; relation: string; column: string }[]
+        throughView: boolean
       }
     >
     /** Columns the view reads from a `WITH` query it inlines, refused whatever the plan. */
@@ -2960,7 +2960,7 @@ test('where the plan and the stored tree name different base columns, the column
     true,
     // The tree traces column 0 to a different base table than the plan did.
     new Map([
-      [0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', through: [] }]
+      [0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
     ])
   )
   assert.equal(derived.columns[0], 'id')
