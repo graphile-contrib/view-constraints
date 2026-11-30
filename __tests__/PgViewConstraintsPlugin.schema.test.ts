@@ -694,3 +694,63 @@ test('a view returned by a function does not take the relation from the readable
     'proj_user'
   )
 })
+
+// Where no view the role reads carries a key, the views returned by functions are the
+// candidates, and two of them are a guess like any two: nothing is led, and the refusal
+// names both.
+test('two views returned by functions carrying one key, and no readable one, refuse the key', async () => {
+  await withLabDatabase(
+    'view_constraints_returned_pair',
+    'pair_lab',
+    `
+      create schema pair_lab;
+      create table pair_lab.room (id bigint primary key, code text not null);
+      create table pair_lab.booking (
+        id bigint primary key,
+        room_id bigint not null references pair_lab.room(id)
+      );
+      create view pair_lab.room_a as select id, code from pair_lab.room;
+      create view pair_lab.room_b as select id from pair_lab.room;
+      create function pair_lab.room_a_by_id(p_id bigint) returns pair_lab.room_a
+        language sql stable security definer
+        as 'select * from pair_lab.room_a where id = p_id';
+      create function pair_lab.room_b_by_id(p_id bigint) returns pair_lab.room_b
+        language sql stable security definer
+        as 'select * from pair_lab.room_b where id = p_id';
+      grant usage on schema pair_lab to pair_user;
+      grant select on pair_lab.booking to pair_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      assert.deepEqual(
+        report.views.map((entry) => `${entry.derived.view}/${entry.derived.reach}`).sort(),
+        ['room_a/returned', 'room_b/returned']
+      )
+      const booking = report.tables.find((entry) => entry.derived.table === 'booking')
+      assert.ok(booking)
+      assert.deepEqual(booking.derived.foreignKeys, [])
+      assert.deepEqual(booking.derived.declinedViewTargets, [
+        {
+          viewColumns: ['room_id'],
+          key: 'pair_lab.room(id)',
+          refusal: 'more-than-one-projection-carries-the-key',
+          candidates: ['pair_lab.room_a', 'pair_lab.room_b']
+        }
+      ])
+    },
+    'pair_user'
+  )
+})
