@@ -100,7 +100,7 @@ export interface InvarianceTarget {
 /** The part of a derivation that reaches the published schema. */
 interface Contract {
   view: string
-  relkind: string
+  reach: string
   planReadable: boolean
   foreignKeys: string[]
   /** Each derived relation, and whether its referencing view columns are all indexed. */
@@ -157,7 +157,7 @@ async function contractOf(
       target: target.name,
       views: collected.derivations.map((derived) => ({
         view: `${derived.schema}.${derived.view}`,
-        relkind: derived.relkind,
+        reach: derived.reach,
         planReadable: derived.origins !== null,
         foreignKeys: derived.foreignKeys.map((key) => key.tag).sort(),
         relations: derived.foreignKeys
