@@ -85,7 +85,7 @@ interface ColumnRow {
 // when a function of the service's schemas that the role may execute returns the view's
 // row type (alone or as a set): the row type is then published as that function's result,
 // and its key and relations are the surface's whether or not the role may select from
-// the view. Such a door view is planned on the privileged connection, as a materialized
+// the view. Such a view returned by a function is planned on the privileged connection, as a materialized
 // view's defining query is, since `EXPLAIN` checks the same privilege a `SELECT` does. A
 // view reached neither way is skipped as none of this surface's business.
 //
@@ -907,7 +907,7 @@ export const NO_PRIVILEGED_CONNECTION_REASON =
  * out, was left unplanned when the service names no privileged connection: `EXPLAIN` of
  * the view asks for the privilege the role does not have.
  */
-const NO_PRIVILEGED_CONNECTION_FOR_A_DOOR_REASON =
+const NO_PRIVILEGED_CONNECTION_FOR_A_FUNCTION_RETURNED_VIEW_REASON =
   'view returned by a function this role may execute, but not readable by it: it is ' +
   'planned on a privileged connection, and this service configures none ' +
   '(pgService superuserConnectionString)'
@@ -1020,7 +1020,7 @@ export async function collectViewConstraints(
         reason:
           view.relkind === 'm'
             ? NO_PRIVILEGED_CONNECTION_REASON
-            : NO_PRIVILEGED_CONNECTION_FOR_A_DOOR_REASON
+            : NO_PRIVILEGED_CONNECTION_FOR_A_FUNCTION_RETURNED_VIEW_REASON
       })
       continue
     }

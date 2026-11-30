@@ -550,45 +550,45 @@ test('a relation is derived through EXISTS filters, a union, a grouping and plai
 })
 
 // A view's row type is on the surface without SELECT on the view when a function the role
-// may execute returns it: the role reads the row only through that door. Such a view is
+// may execute returns it: the role reads the row only through that function. Such a view is
 // derived as any plain view is, its plan taken on the privileged connection; a view the
 // role neither reads nor is handed by an executable function of the surface's schemas
 // stays out.
 test('a view reached only through an executable function is derived, and one reached by neither is not', async () => {
   await withLabDatabase(
-    'view_constraints_door',
-    'door_lab',
+    'view_constraints_returned',
+    'returned_lab',
     `
-      create schema door_lab;
-      create schema door_base;
-      create table door_base.room (id bigint primary key, code text not null unique);
-      create table door_base.participant (
+      create schema returned_lab;
+      create schema returned_base;
+      create table returned_base.room (id bigint primary key, code text not null unique);
+      create table returned_base.participant (
         id bigint primary key,
-        room_id bigint not null references door_base.room(id)
+        room_id bigint not null references returned_base.room(id)
       );
-      create table door_base.lobby (id bigint primary key);
-      create table door_base.vault (id bigint primary key);
-      create table door_base.sealed (id bigint primary key);
-      create view door_lab.room as select id, code from door_base.room;
-      create function door_lab.room_by_code(p_code text) returns door_lab.room
+      create table returned_base.lobby (id bigint primary key);
+      create table returned_base.vault (id bigint primary key);
+      create table returned_base.sealed (id bigint primary key);
+      create view returned_lab.room as select id, code from returned_base.room;
+      create function returned_lab.room_by_code(p_code text) returns returned_lab.room
         language sql stable security definer
-        as 'select * from door_lab.room where code = p_code';
-      create view door_lab.lobby as select id from door_base.lobby;
-      create function door_lab.open_lobbies() returns setof door_lab.lobby
-        language sql stable security definer as 'select * from door_lab.lobby';
-      create view door_lab.participant as select id, room_id from door_base.participant;
+        as 'select * from returned_lab.room where code = p_code';
+      create view returned_lab.lobby as select id from returned_base.lobby;
+      create function returned_lab.open_lobbies() returns setof returned_lab.lobby
+        language sql stable security definer as 'select * from returned_lab.lobby';
+      create view returned_lab.participant as select id, room_id from returned_base.participant;
       -- Neither readable nor returned by a function of the surface: one schema the service
       -- does not introspect hands it out.
-      create view door_lab.vault as select id from door_base.vault;
-      create function door_base.any_vault() returns door_lab.vault
-        language sql stable security definer as 'select * from door_lab.vault limit 1';
+      create view returned_lab.vault as select id from returned_base.vault;
+      create function returned_base.any_vault() returns returned_lab.vault
+        language sql stable security definer as 'select * from returned_lab.vault limit 1';
       -- Returned by a function of the surface the role may not execute.
-      create view door_lab.sealed as select id from door_base.sealed;
-      create function door_lab.sealed_one() returns door_lab.sealed
-        language sql stable security definer as 'select * from door_lab.sealed limit 1';
-      revoke execute on function door_lab.sealed_one() from public;
-      grant usage on schema door_lab to door_user;
-      grant select on door_lab.participant to door_user;
+      create view returned_lab.sealed as select id from returned_base.sealed;
+      create function returned_lab.sealed_one() returns returned_lab.sealed
+        language sql stable security definer as 'select * from returned_lab.sealed limit 1';
+      revoke execute on function returned_lab.sealed_one() from public;
+      grant usage on schema returned_lab to returned_user;
+      grant select on returned_lab.participant to returned_user;
     `,
     async (service) => {
       const reports: ViewConstraintsReport[] = []
@@ -614,7 +614,7 @@ test('a view reached only through an executable function is derived, and one rea
       assert.equal(derivedOf('participant')?.primaryKey?.tag, 'id')
       assert.ok(
         derivedOf('participant')?.foreignKeys.some(
-          (key) => key.tag === '(room_id) references door_lab.room (id)'
+          (key) => key.tag === '(room_id) references returned_lab.room (id)'
         ),
         JSON.stringify(derivedOf('participant')?.foreignKeys.map((key) => key.tag))
       )
@@ -626,11 +626,11 @@ test('a view reached only through an executable function is derived, and one rea
         assert.ok(type && isObjectType(type), name)
         return type.getFields()
       }
-      // The door's row is identified: its key is non-null.
+      // The row a function returns is identified: its key is non-null.
       assert.equal(String(fields('Room')['rowId']?.type), 'BigInt!')
       assert.equal(String(fields('Lobby')['rowId']?.type), 'BigInt!')
       // The relation is declared both ways, and each side reaches the schema as the role's
-      // permissions allow: the door's row leads to the children the role may read, while
+      // permissions allow: the function-returned row leads to the children the role may read, while
       // `PgRBACPlugin` withholds the child's field to a row the role may not select.
       assert.ok('participantsByRoomId' in fields('Room'), Object.keys(fields('Room')).join())
       assert.ok(
@@ -638,6 +638,6 @@ test('a view reached only through an executable function is derived, and one rea
         Object.keys(fields('Participant')).join()
       )
     },
-    'door_user'
+    'returned_user'
   )
 })

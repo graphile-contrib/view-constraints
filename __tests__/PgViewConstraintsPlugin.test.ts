@@ -3652,9 +3652,9 @@ const TWO_VIEWS: ViewRow[] = [
 
 // A plain view the role may not read, on the surface because a function the role may
 // execute returns its rows.
-const DOOR_VIEW: ViewRow = {
+const FUNCTION_RETURNED_VIEW: ViewRow = {
   schema: 'lab',
-  view: 'door',
+  view: 'returned',
   relkind: 'v',
   definition: null,
   columns: [{ name: 'code', type_id: 25, type_mod: -1 }],
@@ -3713,7 +3713,7 @@ test('with no privileged connection the materialized view is named, not passed o
 test('a plain view the role may not read but a function returns is planned on the privileged connection', async () => {
   const issued: string[] = []
   const surface = runnerRecording(issued, 'surface', {
-    'FROM pg_class class': [...TWO_VIEWS, DOOR_VIEW],
+    'FROM pg_class class': [...TWO_VIEWS, FUNCTION_RETURNED_VIEW],
     EXPLAIN: ONE_COLUMN_PLAN
   })
   const privileged = runnerRecording(issued, 'privileged', {
@@ -3725,12 +3725,12 @@ test('a plain view the role may not read but a function returns is planned on th
     [
       'surface: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.plain',
       'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.currency',
-      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.door'
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.returned'
     ]
   )
   assert.deepEqual(
     collected.derivations.map((derived) => `${derived.view}/${derived.relkind}`),
-    ['plain/v', 'stored/m', 'door/v']
+    ['plain/v', 'stored/m', 'returned/v']
   )
   assert.deepEqual(collected.skipped, [])
 })
@@ -3738,7 +3738,7 @@ test('a plain view the role may not read but a function returns is planned on th
 test('with no privileged connection a view reached only through a function is named, not passed over', async () => {
   const issued: string[] = []
   const surface = runnerRecording(issued, 'surface', {
-    'FROM pg_class class': [DOOR_VIEW],
+    'FROM pg_class class': [FUNCTION_RETURNED_VIEW],
     EXPLAIN: ONE_COLUMN_PLAN
   })
   const collected = await collectViewConstraints(surface, ['lab'], null)
@@ -3749,7 +3749,7 @@ test('with no privileged connection a view reached only through a function is na
   assert.deepEqual(collected.derivations, [])
   assert.deepEqual(
     collected.skipped.map((skip) => `${skip.schema}.${skip.view}/${skip.relkind}`),
-    ['lab.door/v']
+    ['lab.returned/v']
   )
   assert.match(collected.skipped[0]?.reason ?? '', /function this role may execute/)
   assert.match(collected.skipped[0]?.reason ?? '', /superuserConnectionString/)
