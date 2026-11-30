@@ -227,7 +227,7 @@ for (const state of STATISTICS_STATES) {
       planned.push({
         schema: view.schema,
         view: view.view,
-        relkind: view.relkind,
+        relkind: view.reach === 'stored' ? 'm' : 'v',
         regime: `${state.name}${regime.name}`,
         columns,
         treeOk: facts?.ok ?? false,

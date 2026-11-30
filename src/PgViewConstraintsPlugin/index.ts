@@ -14,7 +14,9 @@
 // defining query rather than of the stored copy — and because the role that may read
 // the stored copy is ordinarily the one that may not read what it was copied from,
 // that one plan is taken on the service's privileged connection, the rest of the
-// reading staying on the surface's own. Where both answers
+// reading staying on the surface's own. So is the plan of a plain view the role may not
+// read but whose rows a function of the surface returns (`collect.ts`, `VIEW_QUERY`).
+// Where both answers
 // agree it writes the `@foreignKey` / `@primaryKey` tag the author would have written,
 // and `PgFakeConstraintsPlugin` — which already knows how to turn such a tag into a
 // constraint the rest of PostGraphile understands — does the rest.
@@ -60,10 +62,11 @@ import type {
   CatalogRelation,
   DerivedForeignKey,
   TableDerivation,
-  ViewDerivation
+  ViewDerivation,
+  ViewReach
 } from './derive.ts'
 
-export type { TableDerivation, ViewDerivation } from './derive.ts'
+export type { TableDerivation, ViewDerivation, ViewReach } from './derive.ts'
 export type { ColumnOrigin, ColumnSources } from './plan-origins.ts'
 
 /** What one view was found to declare by hand, next to what was derived for it. */
@@ -113,9 +116,9 @@ export interface ViewConstraintsReport {
   tables: TableConstraintsComparison[]
   unexamined: UnexaminedDeclaration[]
   /** Views whose plan the database refused to produce, with its reason. */
-  failures: { schema: string; view: string; relkind: 'v' | 'm'; error: string }[]
+  failures: { schema: string; view: string; reach: ViewReach; error: string }[]
   /** Views this plugin did not ask the database to plan, with the reason it did not. */
-  skipped: { schema: string; view: string; relkind: 'v' | 'm'; reason: string }[]
+  skipped: { schema: string; view: string; reach: ViewReach; reason: string }[]
   /**
    * The built-in spellings a user object has taken over in the database. The rules those
    * spellings carry stand down for every view, so this list separates "derived nothing
@@ -186,10 +189,10 @@ export function foreignKeyReference(tag: string): string {
  */
 export function backedByTail(
   foreignKey: DerivedForeignKey,
-  relkind: 'v' | 'm',
+  reach: ViewReach,
   catalog: ReadonlyMap<string, CatalogRelation>
 ): string {
-  if (relkind !== 'v' || foreignKey.via.length === 0) return ''
+  if (reach === 'stored' || foreignKey.via.length === 0) return ''
   const backed = foreignKey.via.every((via) =>
     catalog
       .get(`${via.schema}.${via.relation}`)
@@ -251,11 +254,11 @@ function runQueryOn(client: {
 }
 
 /**
- * Whether this service names a connection of its own for the one statement that needs
- * more rights than the surface has: the `EXPLAIN` of a materialized view's defining
- * query. PostGraphile calls the setting `superuserConnectionString`, but no
- * superuser is wanted here — a role that may read the sources of the materialized
- * views, ordinarily the schema owner, is the whole requirement.
+ * Whether this service names a connection of its own for the statements that need more
+ * rights than the surface has: the `EXPLAIN` of a materialized view's defining query and
+ * of a view the role receives only from a function. PostGraphile calls the setting
+ * `superuserConnectionString`, but no superuser is wanted here; what the role needs is in
+ * README, "Which views are read" — ordinarily the views' owner has it.
  *
  * The question has to be asked of the settings rather than of
  * `withSuperuserPgClientFromPgService`, which falls back to the ordinary connection
@@ -417,7 +420,7 @@ export function PgViewConstraintsPlugin(
                 (foreignKey) =>
                   [
                     foreignKeyReference(foreignKey.tag),
-                    backedByTail(foreignKey, derived.relkind, collected.catalog)
+                    backedByTail(foreignKey, derived.reach, collected.catalog)
                   ] as const
               )
             )
@@ -433,7 +436,7 @@ export function PgViewConstraintsPlugin(
               .filter((foreignKey) => !alreadyDeclared.has(foreignKeyReference(foreignKey.tag)))
               .map(
                 (foreignKey) =>
-                  `${foreignKey.tag}${backedByTail(foreignKey, derived.relkind, collected.catalog)}`
+                  `${foreignKey.tag}${backedByTail(foreignKey, derived.reach, collected.catalog)}`
               )
             const handChanged = handBacked.some((tag, index) => tag !== handDeclared[index])
             if (toDeclare.length > 0 || handChanged) {
@@ -511,9 +514,11 @@ export function PgViewConstraintsPlugin(
                 refused.get(`${namespace}.${pgClass.relname}`) ??
                 (pgClass.relkind === 'v'
                   ? // The collector asks for a view's whole select list and skips a view
-                    // no column of which this role may read; a refusal on a view it did
+                    // no column of which this role may read and no function of the
+                    // surface this role may execute returns; a refusal on a view it did
                     // ask about would have arrived as a failure above.
-                    'no column of it is readable by this role'
+                    'no column of it is readable by this role, and no function of the ' +
+                    'surface this role may execute returns its rows'
                   : 'not a view or materialized view'),
               declaredForeignKeys,
               declaredPrimaryKey,

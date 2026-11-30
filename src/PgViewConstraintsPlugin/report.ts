@@ -11,7 +11,7 @@ import type { ViewConstraintsReport } from './index.ts'
 import { COLUMN_REFUSALS, PLAN_REFUSALS } from './plan-origins.ts'
 import type { ColumnRefusal, PlanRefusal } from './plan-origins.ts'
 import { RELATION_REFUSALS, TARGET_REFUSALS } from './derive.ts'
-import type { RelationRefusal, TargetRefusal } from './derive.ts'
+import type { RelationRefusal, TargetRefusal, ViewReach } from './derive.ts'
 
 type Refusal = PlanRefusal | ColumnRefusal | TargetRefusal | RelationRefusal
 
@@ -49,6 +49,13 @@ export function reportingPreset(
   }
 }
 
+/** What a view's heading adds after its name, by how the view is on the surface. */
+const REACH_MARK: Record<ViewReach, string> = {
+  selectable: '',
+  returned: '  (returned by a function)',
+  stored: '  (materialized)'
+}
+
 function tail(tag: string): string {
   const [, ...rest] = tag.split('|')
   return rest.join('|')
@@ -60,7 +67,8 @@ function tail(tag: string): string {
  * derivation with nothing to say, and anything else is the closed default.
  */
 function indexNotDerivedReason(derived: ViewConstraintsReport['views'][number]['derived']): string {
-  if (derived.relkind === 'm') return 'materialized view: PgIndexBehaviorsPlugin owns its indexes'
+  if (derived.reach === 'stored')
+    return 'materialized view: PgIndexBehaviorsPlugin owns its indexes'
   if (derived.planRefusal !== null) return `plan refused: ${derived.planRefusal}`
   if (derived.notes.some((note) => note.includes('stored rewrite tree'))) {
     return 'stored rewrite tree not read'
@@ -96,11 +104,11 @@ function renderService(
   )
   for (const failure of report.failures) {
     line(
-      `  !! ${failure.schema}.${failure.view} (relkind ${failure.relkind}): EXPLAIN refused: ${failure.error}`
+      `  !! ${failure.schema}.${failure.view} (${failure.reach}): EXPLAIN refused: ${failure.error}`
     )
   }
   for (const skip of report.skipped) {
-    line(`  ?? ${skip.schema}.${skip.view} (relkind ${skip.relkind}): not planned: ${skip.reason}`)
+    line(`  ?? ${skip.schema}.${skip.view} (${skip.reach}): not planned: ${skip.reason}`)
   }
   for (const view of report.views) {
     const { derived } = view
@@ -126,9 +134,7 @@ function renderService(
       derived.origins === null
     if (!interesting) continue
 
-    line(
-      `\n  ── ${derived.schema}.${derived.view}${derived.relkind === 'm' ? '  (materialized)' : ''}`
-    )
+    line(`\n  ── ${derived.schema}.${derived.view}${REACH_MARK[derived.reach]}`)
     if (derived.origins === null) {
       line('     plan: not readable positionally — nothing derived')
     }
@@ -258,7 +264,7 @@ function renderService(
   line('\n  ── census')
   for (const view of report.views) {
     const { derived } = view
-    const kind = derived.relkind === 'm' ? 'm' : 'v'
+    const kind = derived.reach === 'stored' ? 'm' : 'v'
     const refused =
       derived.planRefusal ??
       [...new Set(derived.columnRefusals.filter((refusal) => refusal !== null))].sort().join(' + ')
@@ -313,10 +319,10 @@ function renderService(
     }
   }
   for (const failure of report.failures) {
-    line(`     ${failure.schema}.${failure.view} [${failure.relkind}] — EXPLAIN refused`)
+    line(`     ${failure.schema}.${failure.view} [${failure.reach}] — EXPLAIN refused`)
   }
   for (const skip of report.skipped) {
-    line(`     ${skip.schema}.${skip.view} [${skip.relkind}] — not planned`)
+    line(`     ${skip.schema}.${skip.view} [${skip.reach}] — not planned`)
   }
   for (const declaration of report.unexamined) {
     line(

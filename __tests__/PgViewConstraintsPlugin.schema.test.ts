@@ -26,13 +26,17 @@ import {
 
 /**
  * Creates `database`, runs `setup` in it, and hands `run` a PostGraphile service over
- * it; the database is dropped afterwards, whatever `run` did.
+ * it; the database is dropped afterwards, whatever `run` did. With `role`, the role is
+ * created (with login) before `setup` runs, so `setup` can grant to it; the service then
+ * connects as that role and names the setup's own user as its privileged connection, and
+ * the role is dropped with the database.
  */
 async function withLabDatabase(
   database: string,
   schema: string,
   setup: string,
-  run: (service: ReturnType<typeof makePgService>) => Promise<void>
+  run: (service: ReturnType<typeof makePgService>) => Promise<void>,
+  role?: string
 ): Promise<void> {
   const host = process.env['PGHOST'] ?? '127.0.0.1'
   const port = process.env['PGPORT'] ?? '5432'
@@ -45,6 +49,10 @@ async function withLabDatabase(
   let service: ReturnType<typeof makePgService> | undefined
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`)
+    if (role !== undefined) {
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await admin.query(`CREATE ROLE ${role} LOGIN`)
+    }
     await admin.query(`CREATE DATABASE ${database}`)
     const lab = new pg.Client({ connectionString: labUrl })
     await lab.connect()
@@ -53,12 +61,20 @@ async function withLabDatabase(
     } finally {
       await lab.end()
     }
-    service = makePgService({ connectionString: labUrl, schemas: [schema] })
+    service =
+      role === undefined
+        ? makePgService({ connectionString: labUrl, schemas: [schema] })
+        : makePgService({
+            connectionString: `postgres://${role}@${host}:${port}/${database}`,
+            superuserConnectionString: labUrl,
+            schemas: [schema]
+          })
     await run(service)
   } finally {
     await service?.release?.()
     await backendsGone(admin, database)
     await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`).catch(() => undefined)
+    if (role !== undefined) await admin.query(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined)
     await admin.end()
   }
 }
@@ -530,5 +546,211 @@ test('a relation is derived through EXISTS filters, a union, a grouping and plai
       // The merged column is no reference at all, and the plan's own refusal names it.
       assert.deepEqual(derivedOf('v_full_join').columnRefusals, ['not-a-column-reference'])
     }
+  )
+})
+
+// A view's row type is on the surface without SELECT on the view when a function the role
+// may execute returns it: the role reads the row only through that function. Such a view is
+// derived as any plain view is, its plan taken on the privileged connection; a view the
+// role neither reads nor is handed by an executable function of the surface's schemas
+// stays out.
+test('a view reached only through an executable function is derived, and one reached by neither is not', async () => {
+  await withLabDatabase(
+    'view_constraints_returned',
+    'returned_lab',
+    `
+      create schema returned_lab;
+      create schema returned_base;
+      create table returned_base.room (id bigint primary key, code text not null unique);
+      create table returned_base.participant (
+        id bigint primary key,
+        room_id bigint not null references returned_base.room(id)
+      );
+      create table returned_base.lobby (id bigint primary key);
+      create table returned_base.vault (id bigint primary key);
+      create table returned_base.sealed (id bigint primary key);
+      create view returned_lab.room as select id, code from returned_base.room;
+      create function returned_lab.room_by_code(p_code text) returns returned_lab.room
+        language sql stable security definer
+        as 'select * from returned_lab.room where code = p_code';
+      create view returned_lab.lobby as select id from returned_base.lobby;
+      create function returned_lab.open_lobbies() returns setof returned_lab.lobby
+        language sql stable security definer as 'select * from returned_lab.lobby';
+      create view returned_lab.participant as select id, room_id from returned_base.participant;
+      -- Neither readable nor returned by a function of the surface: one schema the service
+      -- does not introspect hands it out.
+      create view returned_lab.vault as select id from returned_base.vault;
+      create function returned_base.any_vault() returns returned_lab.vault
+        language sql stable security definer as 'select * from returned_lab.vault limit 1';
+      -- Returned by a function of the surface the role may not execute.
+      create view returned_lab.sealed as select id from returned_base.sealed;
+      create function returned_lab.sealed_one() returns returned_lab.sealed
+        language sql stable security definer as 'select * from returned_lab.sealed limit 1';
+      revoke execute on function returned_lab.sealed_one() from public;
+      grant usage on schema returned_lab to returned_user;
+      grant select on returned_lab.participant to returned_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      const { schema } = await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      const derivedOf = (view: string) =>
+        report.views.find((entry) => entry.derived.view === view)?.derived
+      assert.deepEqual(report.failures, [])
+      assert.deepEqual(report.skipped, [])
+      assert.equal(derivedOf('room')?.primaryKey?.tag, 'id')
+      assert.equal(derivedOf('lobby')?.primaryKey?.tag, 'id')
+      assert.equal(derivedOf('participant')?.primaryKey?.tag, 'id')
+      assert.ok(
+        derivedOf('participant')?.foreignKeys.some(
+          (key) => key.tag === '(room_id) references returned_lab.room (id)'
+        ),
+        JSON.stringify(derivedOf('participant')?.foreignKeys.map((key) => key.tag))
+      )
+      assert.equal(derivedOf('vault'), undefined)
+      assert.equal(derivedOf('sealed'), undefined)
+
+      const fields = (name: string): Record<string, { type: unknown }> => {
+        const type = schema.getType(name)
+        assert.ok(type && isObjectType(type), name)
+        return type.getFields()
+      }
+      // The row a function returns is identified: its key is non-null.
+      assert.equal(String(fields('Room')['rowId']?.type), 'BigInt!')
+      assert.equal(String(fields('Lobby')['rowId']?.type), 'BigInt!')
+      // The relation is declared both ways, and each side reaches the schema as the role's
+      // permissions allow: the function-returned row leads to the children the role may read, while
+      // `PgRBACPlugin` withholds the child's field to a row the role may not select.
+      assert.ok('participantsByRoomId' in fields('Room'), Object.keys(fields('Room')).join())
+      assert.ok(
+        !('roomByRoomId' in fields('Participant')),
+        Object.keys(fields('Participant')).join()
+      )
+    },
+    'returned_user'
+  )
+})
+
+// A readable view that is the one readable projection of a key keeps the relations led to
+// it when a view returned by a function — one the role may not read — carries the same
+// key: the returned view adds what the role reaches through the function and takes
+// nothing the role already had.
+test('a view returned by a function does not take the relation from the readable projection of the same key', async () => {
+  await withLabDatabase(
+    'view_constraints_returned_projection',
+    'proj_lab',
+    `
+      create schema proj_lab;
+      create table proj_lab.room (id bigint primary key, code text not null);
+      create table proj_lab.booking (
+        id bigint primary key,
+        room_id bigint not null references proj_lab.room(id)
+      );
+      create view proj_lab.room_pub as select id, code from proj_lab.room;
+      create view proj_lab.room_returned as select id from proj_lab.room;
+      create function proj_lab.room_returned_by_id(p_id bigint) returns proj_lab.room_returned
+        language sql stable security definer
+        as 'select * from proj_lab.room_returned where id = p_id';
+      grant usage on schema proj_lab to proj_user;
+      grant select on proj_lab.booking, proj_lab.room_pub to proj_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      const { schema } = await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      const booking = report.tables.find((entry) => entry.derived.table === 'booking')
+      assert.ok(booking)
+      assert.deepEqual(
+        booking.derived.foreignKeys.map((key) => key.tag),
+        ['(room_id) references proj_lab.room_pub (id)'],
+        JSON.stringify(booking.derived.declinedViewTargets)
+      )
+      const type = schema.getType('Booking')
+      assert.ok(type && isObjectType(type))
+      assert.ok('roomPubByRoomId' in type.getFields(), Object.keys(type.getFields()).join())
+    },
+    'proj_user'
+  )
+})
+
+// Where no view the role reads carries a key, the views returned by functions are the
+// candidates, and two of them are a guess like any two: nothing is led, and the refusal
+// names both.
+test('two views returned by functions carrying one key, and no readable one, refuse the key', async () => {
+  await withLabDatabase(
+    'view_constraints_returned_pair',
+    'pair_lab',
+    `
+      create schema pair_lab;
+      create table pair_lab.room (id bigint primary key, code text not null);
+      create table pair_lab.booking (
+        id bigint primary key,
+        room_id bigint not null references pair_lab.room(id)
+      );
+      create view pair_lab.room_a as select id, code from pair_lab.room;
+      create view pair_lab.room_b as select id from pair_lab.room;
+      create function pair_lab.room_a_by_id(p_id bigint) returns pair_lab.room_a
+        language sql stable security definer
+        as 'select * from pair_lab.room_a where id = p_id';
+      create function pair_lab.room_b_by_id(p_id bigint) returns pair_lab.room_b
+        language sql stable security definer
+        as 'select * from pair_lab.room_b where id = p_id';
+      grant usage on schema pair_lab to pair_user;
+      grant select on pair_lab.booking to pair_user;
+    `,
+    async (service) => {
+      const reports: ViewConstraintsReport[] = []
+      await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            report: (report) => {
+              reports.push(report)
+            }
+          })
+        ]
+      })
+      const [report] = reports
+      assert.ok(report)
+      assert.deepEqual(
+        report.views.map((entry) => `${entry.derived.view}/${entry.derived.reach}`).sort(),
+        ['room_a/returned', 'room_b/returned']
+      )
+      const booking = report.tables.find((entry) => entry.derived.table === 'booking')
+      assert.ok(booking)
+      assert.deepEqual(booking.derived.foreignKeys, [])
+      assert.deepEqual(booking.derived.declinedViewTargets, [
+        {
+          viewColumns: ['room_id'],
+          key: 'pair_lab.room(id)',
+          refusal: 'more-than-one-projection-carries-the-key',
+          candidates: ['pair_lab.room_a', 'pair_lab.room_b']
+        }
+      ])
+    },
+    'pair_user'
   )
 })

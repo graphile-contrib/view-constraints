@@ -14,7 +14,8 @@ import type {
   TreeColumn,
   TypeCoercions,
   ViewColumn,
-  ViewDerivation
+  ViewDerivation,
+  ViewReach
 } from './derive.ts'
 import { readPlanOrigins } from './plan-origins.ts'
 import type { ExplainPlanNode, ViewShape } from './plan-origins.ts'
@@ -29,7 +30,7 @@ export type RunQuery = <Row>(text: string, values?: unknown[]) => Promise<readon
 export interface ViewRow {
   schema: string
   view: string
-  relkind: 'v' | 'm'
+  reach: ViewReach
   definition: string | null
   columns: { name: string; type_id: number; type_mod: number }[]
 }
@@ -73,20 +74,31 @@ interface ColumnRow {
 // is not the view's select list, and asking for one costs the answer anyway —
 // PostgreSQL stops flattening the view into the outer query and prints `Subquery Scan
 // on <view>`, whose `Output` names the view's own columns and no base relation at
-// all. So the whole list is asked for, and a view none of whose columns this role may
-// read is skipped as none of this surface's business.
+// all. So the whole list is asked for.
+//
+// A plain view is this surface's business when the role may read some column of it, or
+// when a function of the service's schemas that the role may execute returns the view's
+// row type (alone or as a set): the row type is then published as that function's result,
+// and its key and relations are the surface's whether or not the role may select from
+// the view. Such a returned view is planned on the privileged connection, as a materialized
+// view's defining query is, since `EXPLAIN` checks the same privilege a `SELECT` does: the
+// privileged role needs `SELECT` on the returned view itself (its owner has it), not only
+// on its sources. A view reached neither way is skipped as none of this surface's business.
+// Which way a view is reached is its `reach` (`ViewReach`).
 //
 // A materialized view is never skipped that way, because the two privileges point in
 // opposite directions: the role that may read the stored copy is usually exactly the
 // one that may not read what it was copied from, and it is the defining query that
 // carries the answer. `pg_get_viewdef` is a catalog function and hands the text over
 // without asking for any privilege on the sources, so the text is read here on the
-// surface's own connection; only the `EXPLAIN` of it needs a role that may read them,
-// and that is the one thing this reader takes a second connection for.
+// surface's own connection; only the `EXPLAIN` of it needs a role that may read them.
+// These two `EXPLAIN`s are the only statements this reader takes a second connection for.
 const VIEW_QUERY = `
   SELECT namespace.nspname AS schema,
          class.relname     AS view,
-         class.relkind     AS relkind,
+         CASE WHEN class.relkind = 'm' THEN 'stored'
+              WHEN access.selectable THEN 'selectable'
+              ELSE 'returned' END AS reach,
          CASE WHEN class.relkind = 'm' THEN pg_get_viewdef(class.oid, true) END AS definition,
          (SELECT json_agg(json_build_object(
                             'name', attribute.attname::text,
@@ -99,22 +111,34 @@ const VIEW_QUERY = `
             AND NOT attribute.attisdropped) AS columns
   FROM pg_class class
            JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+           CROSS JOIN LATERAL (
+             SELECT EXISTS (SELECT 1
+                            FROM pg_attribute attribute
+                            WHERE attribute.attrelid = class.oid
+                              AND attribute.attnum > 0
+                              AND NOT attribute.attisdropped
+                              AND has_column_privilege(class.oid, attribute.attnum, 'SELECT'))
+                      AS selectable
+           ) access
   WHERE class.relkind IN ('v', 'm')
     AND namespace.nspname = ANY ($1)
     AND (class.relkind = 'm'
+         OR access.selectable
          OR EXISTS (SELECT 1
-                    FROM pg_attribute attribute
-                    WHERE attribute.attrelid = class.oid
-                      AND attribute.attnum > 0
-                      AND NOT attribute.attisdropped
-                      AND has_column_privilege(class.oid, attribute.attnum, 'SELECT')))
+                    FROM pg_proc procedure
+                             JOIN pg_namespace procedure_namespace
+                                  ON procedure_namespace.oid = procedure.pronamespace
+                    WHERE procedure.prorettype = class.reltype
+                      AND procedure.prokind = 'f'
+                      AND procedure_namespace.nspname = ANY ($1)
+                      AND has_function_privilege(procedure.oid, 'EXECUTE')))
   ORDER BY 1, 2`
 
 // The tables of the schemas asked about, whose own foreign keys may be led to a
 // projection. Nothing is planned for a table — its foreign keys are `pg_constraint`
 // rows on its own columns — so the only question is whether it is this surface's
-// business at all, answered as it is for a plain view: some column of it this role
-// may read.
+// business at all, answered by `SELECT` alone: some column of it this role may read. A
+// table a function returns is not read for that (README, "Which views are read").
 const TABLE_QUERY = `
   SELECT namespace.nspname AS schema,
          class.relname     AS table
@@ -855,26 +879,38 @@ export async function readTables(
 export function explainStatement(view: {
   schema: string
   view: string
-  relkind: 'v' | 'm'
+  reach: ViewReach
   definition: string | null
   columns: ViewColumn[]
 }): string {
   const query =
-    view.relkind === 'm'
+    view.reach === 'stored'
       ? (view.definition ?? '').trim().replace(/;$/, '')
       : `SELECT ${view.columns.map((column) => quoteIdentifier(column.name)).join(', ')} FROM ${quoteIdentifier(view.schema)}.${quoteIdentifier(view.view)}`
   return `EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) ${query}`
 }
 
 /**
- * Why a materialized view was left unplanned when the surface's service names no
- * privileged connection. Said out loud rather than swallowed: a materialized view
- * whose defining query nobody planned has no derivation, and "no relations derived"
- * and "never looked" are not the same answer.
+ * Why a view planned on the privileged connection — a materialized view's defining query,
+ * a view the role receives only from a function — was left unplanned when the surface's
+ * service names none; the skipped entry's `reach` says which. Said out loud rather than
+ * swallowed: a view nobody planned has no derivation, and "no relations derived" and
+ * "never looked" are not the same answer.
  */
 export const NO_PRIVILEGED_CONNECTION_REASON =
-  'materialized view: its defining query is planned, and this service configures ' +
-  'no privileged connection to plan it with (pgService superuserConnectionString)'
+  'planned on a privileged connection, and this service configures none ' +
+  '(pgService superuserConnectionString)'
+
+/** Whether a view of this reach is planned on the privileged connection. */
+function plannedPrivileged(reach: ViewReach): boolean {
+  switch (reach) {
+    case 'selectable':
+      return false
+    case 'returned':
+    case 'stored':
+      return true
+  }
+}
 
 /**
  * Why the views' stored rewrite trees were left unread: the `pg_node_tree` format is
@@ -894,9 +930,9 @@ export interface CollectResult {
   /** Every table of the schemas this role may read, with what its foreign keys led to. */
   tables: TableDerivation[]
   /** Views whose plan could not be obtained at all, with the database's reason. */
-  failures: { schema: string; view: string; relkind: 'v' | 'm'; error: string }[]
+  failures: { schema: string; view: string; reach: ViewReach; error: string }[]
   /** Views this reader deliberately did not plan, with the reason it did not. */
-  skipped: { schema: string; view: string; relkind: 'v' | 'm'; reason: string }[]
+  skipped: { schema: string; view: string; reach: ViewReach; reason: string }[]
   /**
    * The built-in spellings a user object has taken over somewhere in the database. The
    * rules those spellings carry stand down for every view, so a surface that derives
@@ -934,11 +970,13 @@ function treeSchemasOf(schemas: readonly string[], views: readonly ViewSourceRow
 }
 
 /**
- * `privilegedQuery` plans a materialized view's defining query, and nothing else.
- * A plain view is planned on `query` — the surface's own connection — because it
- * needs nothing more: `EXPLAIN` over a view runs with the view owner's rights on the
- * bases, exactly as a `SELECT` from it does. Widening that to the privileged
- * connection would hand this reader a reach over the sources it has no question for.
+ * `privilegedQuery` plans a materialized view's defining query and a plain view the role
+ * may not read but a function of the surface returns (`plannedPrivileged`), and nothing
+ * else. A plain view the role may read is planned on `query` — the surface's own
+ * connection — because it needs nothing more: `EXPLAIN` over a view runs with the view
+ * owner's rights on the bases, exactly as a `SELECT` from it does. Widening that to the
+ * privileged connection would hand this reader a reach over the sources it has no
+ * question for.
  */
 export async function collectViewConstraints(
   query: RunQuery,
@@ -973,12 +1011,12 @@ export async function collectViewConstraints(
       typeMod: column.type_mod
     }))
     if (columns.length === 0) continue
-    const explain = view.relkind === 'm' ? privilegedQuery : query
+    const explain = plannedPrivileged(view.reach) ? privilegedQuery : query
     if (!explain) {
       skipped.push({
         schema: view.schema,
         view: view.view,
-        relkind: view.relkind,
+        reach: view.reach,
         reason: NO_PRIVILEGED_CONNECTION_REASON
       })
       continue
@@ -995,7 +1033,7 @@ export async function collectViewConstraints(
       failures.push({
         schema: view.schema,
         view: view.view,
-        relkind: view.relkind,
+        reach: view.reach,
         error: error instanceof Error ? error.message : String(error)
       })
       continue
@@ -1008,7 +1046,7 @@ export async function collectViewConstraints(
     const derivation = deriveViewConstraints(
       view.schema,
       view.view,
-      view.relkind,
+      view.reach,
       columns,
       readPlanOrigins(
         plan,

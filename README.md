@@ -27,6 +27,38 @@ which something stands on a derived key — a relational `@interface` whose vari
 view, say — is not built without the tags that declare it. Pass `indexes: true` to derive
 which view columns are backed by an index (see "Index-backed columns").
 
+## Which views are read
+
+A view of the service's schemas is derived when it is on the surface the service's role
+sees:
+
+- a plain view some column of which the role may `SELECT`;
+- a plain view the role may not read, whose row type is the result — alone or as a
+  `SETOF` — of a function in the service's schemas that the role may `EXECUTE`: the type
+  is published as that function's result, and its key and relations are the surface's
+  whether or not the role may select from the view;
+- every materialized view.
+
+Each derived view carries which of the three it is as its `reach`: `selectable`,
+`returned` or `stored`.
+
+A plain view the role reads is planned on the service's own connection. A plain view
+reached only through a function, and a materialized view's defining query, are planned
+on the service's privileged connection (`superuserConnectionString`), since `EXPLAIN` asks
+for the privilege the role lacks. What that connection's role needs differs: for a
+materialized view, `SELECT` on the sources of its defining query; for a returned view,
+`SELECT` on the view itself — `EXPLAIN` checks the view's own privilege before it plans
+the sources with the view owner's rights, so a role that reads only the sources is
+refused, and the view is listed in the report's `failures`. The view's owner has both.
+Where the service names no privileged connection, such a view is listed in the report's
+`skipped` with the reason. A plain view reached neither way — no readable column, no
+executable function of the service's schemas returning its rows — is not read.
+
+This rule is for views. A table is on the surface, as the referencing half of "A relation
+to a projection", only when the role may read some column of it; a table returned by a
+function is not read for that. Its own key and foreign keys need no derivation:
+PostGraphile publishes them from the catalog.
+
 ## Row identity
 
 A view's `@primaryKey` is a set of its columns that no two rows share and that is
@@ -92,8 +124,12 @@ relation is nullable.
 
 Exactly one view of the surface may be a row of the key: with several, nothing is
 led and the view or table names the refusal `more-than-one-projection-carries-the-key`
-and the candidates. A view published as an `@enum`, and one whose hand-written
-`@primaryKey` names other columns, is no candidate. A view is not led to its own row
+and the candidates. A `returned` view is counted only where no `selectable` or `stored`
+view is a row of the same key: it adds the relations the role reaches through the
+function, and never refuses a key a view the role reads already carries — beside such a
+view it is not a candidate, and the relation is led to the readable one. A view
+published as an `@enum`, and one whose hand-written `@primaryKey` names other columns,
+is no candidate. A view is not led to its own row
 over the very columns it carries. A table's foreign key itself is left to
 `PgRelationsPlugin`; only the relation to the projection is declared, and not where
 the table already states the same reference by hand.

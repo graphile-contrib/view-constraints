@@ -191,11 +191,19 @@ export interface DerivedUniqueKey extends DerivedKey {
   kind: 'unique'
 }
 
+/**
+ * How a view is on the surface the service's role sees (README, "Which views are read"):
+ * - `selectable` — a plain view some column of which the role may read;
+ * - `returned` — a plain view the role may not read, whose row type a function of the
+ *   surface the role may execute returns;
+ * - `stored` — a materialized view.
+ */
+export type ViewReach = 'selectable' | 'returned' | 'stored'
+
 export interface ViewDerivation {
   schema: string
   view: string
-  /** `m` for a materialized view, `v` for a plain one. */
-  relkind: 'v' | 'm'
+  reach: ViewReach
   /** Column names in attribute order, as handed to `EXPLAIN`. */
   columns: string[]
   /** `null` when the plan could not be read positionally at all. */
@@ -527,7 +535,7 @@ export interface TreeColumn {
 export function deriveViewConstraints(
   schema: string,
   view: string,
-  relkind: 'v' | 'm',
+  reach: ViewReach,
   viewColumns: ViewColumn[],
   plan: PlanOrigins | PlanRefusal,
   catalog: ReadonlyMap<string, CatalogRelation>,
@@ -546,7 +554,7 @@ export function deriveViewConstraints(
     return {
       schema,
       view,
-      relkind,
+      reach,
       columns,
       origins: null,
       planRefusal: plan,
@@ -554,7 +562,7 @@ export function deriveViewConstraints(
       relationRefusals: columns.map(() => null),
       notNullColumns: [],
       indexBacked:
-        deriveIndexes && relkind === 'v'
+        deriveIndexes && reach !== 'stored'
           ? columns.map((column) => ({ column, indexed: false, reason: plan }))
           : null,
       foreignKeys: [],
@@ -1049,7 +1057,7 @@ export function deriveViewConstraints(
   // A view whose stored tree was not read has no answer that holds across plans (see
   // below), so no index answer is derived for it either.
   let indexBacked: ViewDerivation['indexBacked'] = null
-  if (deriveIndexes && treeRead && relkind === 'v') {
+  if (deriveIndexes && treeRead && reach !== 'stored') {
     // A `DISTINCT ON` de-duplicates a leading subset of its output; the plan does not
     // print the key, but the view's stored tree does, and so does the tree of any view
     // the value crosses on its way to the scan. The column is closed for every column
@@ -1098,7 +1106,7 @@ export function deriveViewConstraints(
   return {
     schema,
     view,
-    relkind,
+    reach,
     columns,
     origins,
     planRefusal: null,
@@ -1198,6 +1206,25 @@ interface KeyedProjection {
   key: { schema: string; relation: string; constraintName: string }
   /** Base column name → the view column proxying it. */
   columns: ReadonlyMap<string, string>
+  reach: ViewReach
+}
+
+/**
+ * Whether a projection of this reach is led to only where no projection of another reach
+ * carries the same key. A view the role may not read and receives only from a function
+ * adds the relations the role reaches through that function; where a view the role reads
+ * is already a row of the key, counting the returned one beside it would refuse the key
+ * and take from the surface a relation it publishes, while the forward field to the
+ * returned view is one `PgRBACPlugin` withholds anyway.
+ */
+function ledToOnlyWhereSole(reach: ViewReach): boolean {
+  switch (reach) {
+    case 'selectable':
+    case 'stored':
+      return false
+    case 'returned':
+      return true
+  }
 }
 
 /**
@@ -1306,15 +1333,19 @@ function projectionsByKey(
         relation: via.relation,
         constraintName: via.constraintName
       },
-      columns
+      columns,
+      reach: derivation.reach
     }
     if (carried) carried.push(projection)
     else index.set(name, [projection])
   }
-  for (const projections of index.values()) {
-    projections.sort((left, right) =>
+  for (const [name, projections] of index) {
+    const first = projections.filter((projection) => !ledToOnlyWhereSole(projection.reach))
+    const counted = first.length > 0 ? first : projections
+    counted.sort((left, right) =>
       `${left.schema}.${left.view}`.localeCompare(`${right.schema}.${right.view}`)
     )
+    index.set(name, counted)
   }
   return index
 }
@@ -1326,7 +1357,8 @@ function projectionsByKey(
  * Exactly one, counted over every view of the surface, the asking view included. The
  * discipline is the one already taken for descending through a `Subquery Scan`: one
  * candidate is an answer, several are a guess, and a guess would publish a relation
- * to a projection nobody chose.
+ * to a projection nobody chose. A view the role receives only from a function counts
+ * only where no view of another reach carries the key (`ledToOnlyWhereSole`).
  *
  * The one relation dropped rather than led is the row's identity with **its own
  * row**: the candidate is the asking view and every column of the reference names

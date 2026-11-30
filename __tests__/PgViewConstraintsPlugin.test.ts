@@ -37,7 +37,8 @@ import type {
   TargetRefusal,
   TypeCoercions,
   ViewColumn,
-  ViewDerivation
+  ViewDerivation,
+  ViewReach
 } from '../src/PgViewConstraintsPlugin/derive.ts'
 import {
   collectViewConstraints,
@@ -51,6 +52,7 @@ import {
 } from '../src/PgViewConstraintsPlugin/collect.ts'
 import type {
   RelationOidIndex,
+  ViewRow,
   ViewSourceRow,
   ViewTreeFacts
 } from '../src/PgViewConstraintsPlugin/collect.ts'
@@ -136,6 +138,10 @@ const fixture: Fixture = JSON.parse(
   readFileSync(new URL('./PgViewConstraintsPlugin.fixture.json', import.meta.url), 'utf8')
 )
 
+// The fixture is planned by the lab's owner, who reads every lab view: a plain view is
+// one the role selects, a materialized one is stored.
+const fixtureReach = (relkind: 'v' | 'm'): ViewReach => (relkind === 'm' ? 'stored' : 'selectable')
+
 const catalog = new Map<string, CatalogRelation>(
   fixture.catalog.map((relation) => [
     `${relation.schema}.${relation.relation}`,
@@ -212,7 +218,7 @@ function derive(
   const derivation = deriveViewConstraints(
     view.schema,
     view.view,
-    view.relkind,
+    fixtureReach(view.relkind),
     view.columns,
     readPlanOrigins(
       view.plan,
@@ -2922,7 +2928,7 @@ test('uniqueness derivation can be turned off, and the refusal of a key is named
     deriveViewConstraints(
       view.schema,
       view.view,
-      view.relkind,
+      fixtureReach(view.relkind),
       view.columns,
       readPlanOrigins(
         view.plan,
@@ -2952,7 +2958,7 @@ test('where the plan and the stored tree name different base columns, the column
   const derived = deriveViewConstraints(
     view.schema,
     view.view,
-    view.relkind,
+    fixtureReach(view.relkind),
     view.columns,
     plan,
     catalog,
@@ -3070,7 +3076,7 @@ test('a view whose stored tree was not read derives nothing', () => {
   const withoutTree = deriveViewConstraints(
     view.schema,
     view.view,
-    view.relkind,
+    fixtureReach(view.relkind),
     view.columns,
     readPlanOrigins(view.plan, view.columns.length, new Map(), planCatalog),
     catalog,
@@ -3630,22 +3636,32 @@ const ONE_COLUMN_PLAN = [
   }
 ]
 
-const TWO_VIEWS = [
+const TWO_VIEWS: ViewRow[] = [
   {
     schema: 'lab',
     view: 'plain',
-    relkind: 'v',
+    reach: 'selectable',
     definition: null,
     columns: [{ name: 'code', type_id: 25, type_mod: -1 }]
   },
   {
     schema: 'lab',
     view: 'stored',
-    relkind: 'm',
+    reach: 'stored',
     definition: 'SELECT code FROM lab.currency;',
     columns: [{ name: 'code', type_id: 25, type_mod: -1 }]
   }
 ]
+
+// A plain view the role may not read, on the surface because a function the role may
+// execute returns its rows.
+const FUNCTION_RETURNED_VIEW: ViewRow = {
+  schema: 'lab',
+  view: 'returned',
+  reach: 'returned',
+  definition: null,
+  columns: [{ name: 'code', type_id: 25, type_mod: -1 }]
+}
 
 test('a materialized view is planned on the privileged connection, a plain view is not', async () => {
   const issued: string[] = []
@@ -3665,8 +3681,8 @@ test('a materialized view is planned on the privileged connection, a plain view 
     ]
   )
   assert.deepEqual(
-    collected.derivations.map((derived) => `${derived.view}/${derived.relkind}`),
-    ['plain/v', 'stored/m']
+    collected.derivations.map((derived) => `${derived.view}/${derived.reach}`),
+    ['plain/selectable', 'stored/stored']
   )
   assert.deepEqual(collected.skipped, [])
 })
@@ -3690,7 +3706,54 @@ test('with no privileged connection the materialized view is named, not passed o
     {
       schema: 'lab',
       view: 'stored',
-      relkind: 'm',
+      reach: 'stored',
+      reason: NO_PRIVILEGED_CONNECTION_REASON
+    }
+  ])
+})
+
+test('a plain view the role may not read but a function returns is planned on the privileged connection', async () => {
+  const issued: string[] = []
+  const surface = runnerRecording(issued, 'surface', {
+    'FROM pg_class class': [...TWO_VIEWS, FUNCTION_RETURNED_VIEW],
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const privileged = runnerRecording(issued, 'privileged', {
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const collected = await collectViewConstraints(surface, ['lab'], privileged)
+  assert.deepEqual(
+    issued.filter((entry) => entry.includes('EXPLAIN')),
+    [
+      'surface: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.plain',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.currency',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.returned'
+    ]
+  )
+  assert.deepEqual(
+    collected.derivations.map((derived) => `${derived.view}/${derived.reach}`),
+    ['plain/selectable', 'stored/stored', 'returned/returned']
+  )
+  assert.deepEqual(collected.skipped, [])
+})
+
+test('with no privileged connection a view reached only through a function is named, not passed over', async () => {
+  const issued: string[] = []
+  const surface = runnerRecording(issued, 'surface', {
+    'FROM pg_class class': [FUNCTION_RETURNED_VIEW],
+    EXPLAIN: ONE_COLUMN_PLAN
+  })
+  const collected = await collectViewConstraints(surface, ['lab'], null)
+  assert.deepEqual(
+    issued.filter((entry) => entry.includes('EXPLAIN')),
+    []
+  )
+  assert.deepEqual(collected.derivations, [])
+  assert.deepEqual(collected.skipped, [
+    {
+      schema: 'lab',
+      view: 'returned',
+      reach: 'returned',
       reason: NO_PRIVILEGED_CONNECTION_REASON
     }
   ])
@@ -4259,7 +4322,7 @@ function labDerivations(regime: string = DEFAULT_REGIME): ViewDerivation[] {
       deriveViewConstraints(
         view.schema,
         view.view,
-        view.relkind,
+        fixtureReach(view.relkind),
         view.columns,
         readPlanOrigins(
           view.plan,
@@ -4723,15 +4786,15 @@ test('@backedBy names the real foreign keys behind a plain view relation, and no
     tag: '(cur_code) references lab.currency (code)'
   })
   assert.equal(
-    backedByTail(toCurrencyVia(viaKeys('tx')), 'v', catalog),
+    backedByTail(toCurrencyVia(viaKeys('tx')), 'selectable', catalog),
     '|@backedBy lab.tx.tx_cur_code_fkey'
   )
   assert.equal(
-    backedByTail(toCurrencyVia(viaKeys('tx', 'refund')), 'v', catalog),
+    backedByTail(toCurrencyVia(viaKeys('tx', 'refund')), 'selectable', catalog),
     '|@backedBy lab.refund.refund_cur_code_fkey, lab.tx.tx_cur_code_fkey'
   )
   // A stored copy outlives the row its key referenced.
-  assert.equal(backedByTail(toCurrencyVia(viaKeys('tx')), 'm', catalog), '')
+  assert.equal(backedByTail(toCurrencyVia(viaKeys('tx')), 'stored', catalog), '')
   // A branch authorised by a carried primary key is no foreign key.
   const identity = {
     kind: 'foreignKey' as const,
@@ -4742,16 +4805,20 @@ test('@backedBy names the real foreign keys behind a plain view relation, and no
     via: [{ schema: 'lab', relation: 'tx', constraintName: 'tx_pkey' }],
     tag: '(id) references lab.tx (id)'
   }
-  assert.equal(backedByTail(identity, 'v', catalog), '')
+  assert.equal(backedByTail(identity, 'selectable', catalog), '')
   // A key of another target, or a name the catalog does not hold, backs nothing.
   assert.equal(
-    backedByTail({ ...toCurrencyVia(viaKeys('tx')), foreignRelation: 'other' }, 'v', catalog),
+    backedByTail(
+      { ...toCurrencyVia(viaKeys('tx')), foreignRelation: 'other' },
+      'selectable',
+      catalog
+    ),
     ''
   )
   assert.equal(
     backedByTail(
       toCurrencyVia([{ schema: 'lab', relation: 'tx', constraintName: 'gone' }]),
-      'v',
+      'selectable',
       catalog
     ),
     ''
