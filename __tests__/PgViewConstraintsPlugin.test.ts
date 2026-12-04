@@ -44,6 +44,7 @@ import {
   collectViewConstraints,
   NO_PRIVILEGED_CONNECTION_REASON,
   readShadowedNames,
+  readSurfaceCatalog,
   readViewTrees,
   subqueryCandidatesFor,
   subqueryViewCandidates,
@@ -67,6 +68,7 @@ import { conditionEqualities } from '../src/PgViewConstraintsPlugin/plan-keys.ts
 import { readViewTree } from '../src/PgViewConstraintsPlugin/view-tree.ts'
 import type { ViewConstraintsReport } from '../src/PgViewConstraintsPlugin/index.ts'
 import { ViewConstraintsReportRenderer } from '../src/PgViewConstraintsPlugin/report.ts'
+import { PLANNER_REGIMES, proveInvariance } from '../src/PgViewConstraintsPlugin/invariance.ts'
 import {
   evaluateExpression,
   parseExpression
@@ -3685,6 +3687,82 @@ test('a materialized view is planned on the privileged connection, a plain view 
     ['plain/selectable', 'stored/stored']
   )
   assert.deepEqual(collected.skipped, [])
+})
+
+test('a catalog read once answers a collection that then asks only its plans', async () => {
+  const issued: string[] = []
+  const answers = { 'FROM pg_class class': TWO_VIEWS, EXPLAIN: ONE_COLUMN_PLAN }
+  const reading = runnerRecording(issued, 'reading', answers)
+  const surface = runnerRecording(issued, 'surface', answers)
+  const privileged = runnerRecording(issued, 'privileged', answers)
+  const read = await readSurfaceCatalog(reading, ['lab'], true)
+  const fromRead = await collectViewConstraints(
+    surface,
+    ['lab'],
+    privileged,
+    undefined,
+    undefined,
+    true,
+    true,
+    read
+  )
+  assert.deepEqual(
+    issued.filter((entry) => !entry.startsWith('reading: ')),
+    [
+      'surface: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.plain',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.currency'
+    ]
+  )
+  const readingItself = await collectViewConstraints(
+    runnerRecording([], 'surface', answers),
+    ['lab'],
+    runnerRecording([], 'privileged', answers),
+    undefined,
+    undefined,
+    true,
+    true
+  )
+  assert.deepEqual(fromRead, readingItself)
+})
+
+test('the proof reads each target’s catalog once and plans its views in every rendering', async () => {
+  const statements: { session: string; text: string }[] = []
+  let opened = 0
+  const answer = (text: string): unknown[] => {
+    if (text.includes('pg_get_viewdef')) return [TWO_VIEWS[0]!]
+    if (text.startsWith('SELECT current_setting')) return [{ version: 160000 }]
+    if (text.startsWith('EXPLAIN')) return ONE_COLUMN_PLAN
+    return []
+  }
+  const open = async (connectionString: string) => {
+    const session = `${connectionString}#${opened++}`
+    return {
+      query: async <Row>(text: string) => {
+        statements.push({ session, text })
+        return answer(text) as Row[]
+      },
+      end: async () => undefined
+    }
+  }
+  const ok = await proveInvariance(
+    [{ name: 'lab', connectionString: 'surface', schemas: ['lab'] }],
+    'owner',
+    open,
+    () => undefined
+  )
+  assert.equal(ok, true)
+  // Every catalog statement is a `SELECT`; the regime's `SET`s, the views' `EXPLAIN`s
+  // and the statistics writes are not. One target is read once, so all of the catalog
+  // statements land on one session however many renderings follow.
+  const catalogSessions = new Set(
+    statements
+      .filter((entry) => entry.text.trimStart().startsWith('SELECT'))
+      .map((entry) => entry.session)
+  )
+  assert.equal(catalogSessions.size, 1)
+  const explains = statements.filter((entry) => entry.text.startsWith('EXPLAIN'))
+  assert.equal(explains.length, 3 * PLANNER_REGIMES.length)
+  for (const explain of explains) assert.equal(catalogSessions.has(explain.session), false)
 })
 
 test('with no privileged connection the materialized view is named, not passed over', async () => {
