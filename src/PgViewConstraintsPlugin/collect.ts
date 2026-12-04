@@ -970,15 +970,6 @@ function treeSchemasOf(schemas: readonly string[], views: readonly ViewSourceRow
 }
 
 /**
- * `privilegedQuery` plans a materialized view's defining query and a plain view the role
- * may not read but a function of the surface returns (`plannedPrivileged`), and nothing
- * else. A plain view the role may read is planned on `query` — the surface's own
- * connection — because it needs nothing more: `EXPLAIN` over a view runs with the view
- * owner's rights on the bases, exactly as a `SELECT` from it does. Widening that to the
- * privileged connection would hand this reader a reach over the sources it has no
- * question for.
- */
-/**
  * Everything the reader takes from the catalog for one surface: what its role may read
  * of the schemas asked about, the views' stored trees and sources, the operators and
  * coercions. None of it is a statistic or a plan, and the reader keys or orders what it
@@ -986,6 +977,8 @@ function treeSchemasOf(schemas: readonly string[], views: readonly ViewSourceRow
  */
 export interface SurfaceCatalog {
   catalog: Map<string, CatalogRelation>
+  /** Whether `catalog` carries each relation's indexes (the read ran `INDEX_QUERY`). */
+  deriveIndexes: boolean
   strictEquality: boolean
   coercions: TypeCoercions
   viewSources: readonly ViewSourceRow[]
@@ -1017,6 +1010,7 @@ export async function readSurfaceCatalog(
   const tables = await readTables(query, schemas)
   return {
     catalog,
+    deriveIndexes,
     strictEquality,
     coercions,
     viewSources,
@@ -1030,9 +1024,18 @@ export async function readSurfaceCatalog(
 }
 
 /**
+ * `privilegedQuery` plans a materialized view's defining query and a plain view the role
+ * may not read but a function of the surface returns (`plannedPrivileged`), and nothing
+ * else. A plain view the role may read is planned on `query` — the surface's own
+ * connection — because it needs nothing more: `EXPLAIN` over a view runs with the view
+ * owner's rights on the bases, exactly as a `SELECT` from it does. Widening that to the
+ * privileged connection would hand this reader a reach over the sources it has no
+ * question for.
+ *
  * `read` is the surface's catalog when the caller has already read it with
- * `readSurfaceCatalog` for the same role, schemas and `deriveIndexes`; without it the
- * catalog is read here on `query`.
+ * `readSurfaceCatalog` for the same role and schemas; without it the catalog is read here
+ * on `query` with `deriveIndexes`. The derivation uses the read's own `deriveIndexes`, so
+ * what it assumes about indexes is always what the catalog it holds was read with.
  */
 export async function collectViewConstraints(
   query: RunQuery,
@@ -1044,8 +1047,10 @@ export async function collectViewConstraints(
   deriveIndexes = false,
   read?: SurfaceCatalog
 ): Promise<CollectResult> {
+  const surfaceRead = read ?? (await readSurfaceCatalog(query, schemas, deriveIndexes))
   const {
     catalog,
+    deriveIndexes: deriveIndexesRead,
     strictEquality,
     coercions,
     viewSources,
@@ -1055,7 +1060,7 @@ export async function collectViewConstraints(
     relationOids,
     views,
     tables: tableRows
-  } = read ?? (await readSurfaceCatalog(query, schemas, deriveIndexes))
+  } = surfaceRead
   const distinctOnViews = new Set(
     [...viewTrees].filter(([, facts]) => facts.ok && facts.distinctOn).map(([key]) => key)
   )
@@ -1119,7 +1124,7 @@ export async function collectViewConstraints(
           facts?.cteMaterialized ?? new Map(),
           facts?.cteRefCount ?? new Map()
         ),
-        deriveIndexes
+        deriveIndexesRead
       ),
       catalog,
       coercions,
@@ -1128,7 +1133,7 @@ export async function collectViewConstraints(
       facts?.optionallyFlattenedColumns ?? new Set(),
       facts?.neverNullColumns ?? new Set(),
       treeRead,
-      deriveIndexes,
+      deriveIndexesRead,
       distinctOnViews
     )
     // A tree the walk could not place is said out loud: its CTE map is empty, so a
