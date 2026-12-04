@@ -44,6 +44,7 @@ import {
   collectViewConstraints,
   NO_PRIVILEGED_CONNECTION_REASON,
   readShadowedNames,
+  readSurfaceCatalog,
   readViewTrees,
   subqueryCandidatesFor,
   subqueryViewCandidates,
@@ -3685,6 +3686,42 @@ test('a materialized view is planned on the privileged connection, a plain view 
     ['plain/selectable', 'stored/stored']
   )
   assert.deepEqual(collected.skipped, [])
+})
+
+test('a catalog read once answers a collection that then asks only its plans', async () => {
+  const issued: string[] = []
+  const answers = { 'FROM pg_class class': TWO_VIEWS, EXPLAIN: ONE_COLUMN_PLAN }
+  const reading = runnerRecording(issued, 'reading', answers)
+  const surface = runnerRecording(issued, 'surface', answers)
+  const privileged = runnerRecording(issued, 'privileged', answers)
+  const read = await readSurfaceCatalog(reading, ['lab'], true)
+  const fromRead = await collectViewConstraints(
+    surface,
+    ['lab'],
+    privileged,
+    undefined,
+    undefined,
+    true,
+    true,
+    read
+  )
+  assert.deepEqual(
+    issued.filter((entry) => !entry.startsWith('reading: ')),
+    [
+      'surface: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.plain',
+      'privileged: EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) SELECT code FROM lab.currency'
+    ]
+  )
+  const readingItself = await collectViewConstraints(
+    runnerRecording([], 'surface', answers),
+    ['lab'],
+    runnerRecording([], 'privileged', answers),
+    undefined,
+    undefined,
+    true,
+    true
+  )
+  assert.deepEqual(fromRead, readingItself)
 })
 
 test('with no privileged connection the materialized view is named, not passed over', async () => {

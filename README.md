@@ -456,7 +456,11 @@ The answer must not depend on the plan the planner happened to choose.
 `proveInvariance(targets, ownerConnectionString, open, write)` derives every view
 of every target under each of `PLANNER_REGIMES`, with the statistics as found, after
 `ANALYZE` and with production-scale row counts, and reports each rendering that
-differs. `open` opens a session with your driver. The lab's own matrix carries the
+differs. `open` opens a session with your driver. Each target's catalog is read once,
+on a session `open` returns before any regime is applied (`readSurfaceCatalog`), and every
+rendering derives from that read: the reader takes no statistic and no plan from the
+catalog and keys or orders what it keeps, so the renderings differ only by their views'
+plans, and the catalog queries are not re-planned under every regime. The lab's own matrix carries the
 same two axes — its regimes, read again from production-scale row counts — since the
 statistics are the planner's other input and a shape can move with them alone.
 

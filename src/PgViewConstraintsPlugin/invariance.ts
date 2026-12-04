@@ -14,8 +14,8 @@
 // Fixing the planner is exactly what the plugin must not do; it is what this module
 // does, on purpose, to force the plans apart.
 
-import { collectViewConstraints } from './collect.ts'
-import type { RunQuery } from './collect.ts'
+import { collectViewConstraints, readSurfaceCatalog } from './collect.ts'
+import type { RunQuery, SurfaceCatalog } from './collect.ts'
 import { relationIndexBacked } from './derive.ts'
 
 /**
@@ -138,6 +138,7 @@ async function openWith(
 async function contractOf(
   open: OpenSession,
   target: InvarianceTarget,
+  read: SurfaceCatalog,
   ownerConnectionString: string,
   settings: readonly string[]
 ): Promise<TargetContract> {
@@ -151,7 +152,8 @@ async function contractOf(
       undefined,
       undefined,
       true,
-      true
+      true,
+      read
     )
     return {
       target: target.name,
@@ -286,10 +288,25 @@ export async function proveInvariance(
   open: OpenSession,
   write: (line: string) => void
 ): Promise<boolean> {
+  // Each target's catalog is read once, on a session at default settings, and every
+  // rendering derives from it: what the reader takes from the catalog is no statistic
+  // and no plan, so it is the same in every regime and state, and the renderings
+  // differ only by their views' plans — the one thing the proof is about. Read under
+  // a regime, the catalog queries are planned by its switches too, which costs most of
+  // a rendering and proves nothing.
+  const reads: SurfaceCatalog[] = []
+  for (const target of targets) {
+    const session = await open(target.connectionString)
+    try {
+      reads.push(await readSurfaceCatalog(session.query, target.schemas, true))
+    } finally {
+      await session.end()
+    }
+  }
   const renderAll = async (settings: readonly string[]): Promise<string> => {
     const contracts: TargetContract[] = []
-    for (const target of targets) {
-      contracts.push(await contractOf(open, target, ownerConnectionString, settings))
+    for (const [index, target] of targets.entries()) {
+      contracts.push(await contractOf(open, target, reads[index]!, ownerConnectionString, settings))
     }
     return JSON.stringify(contracts, null, 2)
   }
