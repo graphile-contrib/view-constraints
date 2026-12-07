@@ -308,8 +308,28 @@ a key, following every plain view on the way by that view's own tree (see "Why a
 not derived"). A simple query —
 a bare projection — is pulled up
 wherever it stands, and its columns are read as usual, and so are a set operation's, whose
-pull-up is a rule of its own rather than a matter of cost. Which fields say a query is not
-simple is listed in `view-tree.ts`, and the list is one the reader has been checked against on
+pull-up is a rule of its own rather than a matter of cost.
+
+A `FROM (SELECT …)` subquery that would be simple but for an `OFFSET` of the literal `0`, with
+no `LIMIT` and no set operation, is a **row-preserving fence**, and its columns are read as
+the same subquery's without the `OFFSET 0`: PostgreSQL never pulls a query with an `OFFSET`
+up and drops an `OFFSET 0` with no `LIMIT` from the plan, so the subquery keeps a boundary of
+its own by rule and returns every row it reads. The plan prints its columns flattened onto the
+scan below where the `Subquery Scan` over it is trivial and `setrefs.c` removes it, and behind
+that scan, spelled with the subquery's alias, where it is not (a qualifier above the fence, a
+column nobody above it reads); the scan is then crossed like a view, by the subquery's column
+names from the stored tree, once the plan carries exactly one scan of that alias, no other
+range-table entry of the view's tree carries the alias, and the select list under it reads,
+position for position, the base columns the tree traces the subquery's columns to. The fence
+adds no proof of its own: what the twin without the `OFFSET 0` derives it derives and nothing
+more, and where the kept scan holds what the reader takes from the join — a `LATERAL` fence
+whose correlating equality stands inside it, printed as its scan's condition — the key the
+twin derives is not derived. An `OFFSET` that is a parameter, an expression or `NULL`, any
+`LIMIT` (`LIMIT ALL` included), and an `OFFSET 0` over a grouping, a de-duplication or a set
+operation are no fence, and keep the refusal above.
+
+Which fields say a query is not simple, and which make it a fence, are listed in
+`view-tree.ts`, and the list is one the reader has been checked against on
 PostgreSQL 15 through 18: a field the dump no longer carries is read as the work being done.
 The stored tree
 is read only on a PostgreSQL major whose format this reader has been checked against
@@ -373,7 +393,7 @@ forms and refuses the rest rather than guess. It reads: relation scans; blocks o
 `Inner` joins and the `Left`/`Right`/`Full`/`Semi`/`Anti` joins; `Aggregate` and `Group`
 (each row a non-empty group); `Unique`; `Append`, `Merge Append`, `SetOp` and `HashSetOp`
 (the set operations, branch by branch); `Subquery Scan` (a view boundary the catalog
-pins, including one spelled with an explicit alias); `CTE Scan`; `Result`; `WindowAgg`;
+pins, including one spelled with an explicit alias, and a kept row-preserving fence); `CTE Scan`; `Result`; `WindowAgg`;
 and the pass-through nodes (`Gather`, `Gather Merge`, `Sort`, `Incremental Sort`,
 `Limit`, `Materialize`, `Memoize`, `LockRows`) that hand their child's select list on. A
 `Gather` that computes an entry itself — a subplan a worker may not run — prints an

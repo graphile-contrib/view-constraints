@@ -76,6 +76,7 @@ import {
 import type {
   ColumnRefusal,
   ExplainPlanNode,
+  FencedSubqueryColumns,
   PlanOrigins,
   PlanRefusal,
   ViewShape
@@ -130,6 +131,8 @@ interface Fixture {
     optionallyFlattenedColumns: number[]
     /** Columns whose own select-list entry is never NULL by its shape, from the stored tree. */
     neverNullColumns: number[]
+    /** Each row-preserving fence of the view's query, by the name a kept scan carries. */
+    fencedSubqueries: Record<string, FencedSubqueryColumns>
     /** Each range-table alias of the view, resolved to the relation it names. */
     viewAliases: Record<string, string>
     plan: ExplainPlanNode
@@ -208,6 +211,7 @@ function derive(
   const cteOrigins = new Map(Object.entries(view.cteOrigins ?? {}))
   const cteMaterialized = new Map(Object.entries(view.cteMaterialized ?? {}))
   const cteRefCount = new Map(Object.entries(view.cteRefCount ?? {}))
+  const fencedSubqueries = new Map(Object.entries(view.fencedSubqueries ?? {}))
   const treeColumns = new Map(
     Object.entries(view.treeColumns ?? {}).map(([position, column]) => [Number(position), column])
   )
@@ -233,7 +237,8 @@ function derive(
         cteColumns,
         cteOrigins,
         cteMaterialized,
-        cteRefCount
+        cteRefCount,
+        fencedSubqueries
       ),
       true
     ),
@@ -2821,8 +2826,118 @@ const CASES: Case[] = [
     notNull: [],
     foreignKeys: [],
     primaryKey: null
+  },
+  // ── A row-preserving fence: OFFSET 0 with no LIMIT ───────────────────────────────
+  // Each fenced view and its unfenced twin carry one expectation; `FENCE_TWINS` below
+  // holds the pairs equal under every regime as well.
+  ...(
+    [
+      {
+        view: 'v_fence_bare',
+        about:
+          'OFFSET 0 with no LIMIT returns every row it reads, and the plan drops the ' +
+          'trivial Subquery Scan over it: key and non-nullness pass as through the twin',
+        origins: ['id=tx.id', 'bank_id=tx.bank_id'],
+        notNull: ['id', 'bank_id'],
+        foreignKeys: ['(bank_id) references lab.bank (id)', '(id) references lab.tx (id)'],
+        primaryKey: 'id'
+      },
+      {
+        view: 'v_fence_kept',
+        about:
+          'a qualifier above the fence keeps its Subquery Scan, crossed by the ' +
+          'subquery’s own column names once its select list is proved the fence’s',
+        origins: ['id=tx.id', 'cur_code=tx.cur_code'],
+        notNull: ['id', 'cur_code'],
+        foreignKeys: ['(cur_code) references lab.currency (code)', '(id) references lab.tx (id)'],
+        primaryKey: 'id'
+      },
+      {
+        view: 'v_fence_join',
+        about: 'the kept fence under a join keys the join as the twin’s base scan does',
+        origins: ['id=tx.id', 'title=bank.title'],
+        notNull: ['id', 'title'],
+        foreignKeys: ['(id) references lab.tx (id)'],
+        primaryKey: 'id'
+      },
+      {
+        view: 'v_fence_lateral',
+        about:
+          'an open queue fenced before a fenced lateral lookup, every column selected: ' +
+          'both scans are removed and the plan is the twin’s',
+        origins: ['id=tx.id', 'title=bank.title', 'bank_id=tx.bank_id'],
+        notNull: ['id', 'title', 'bank_id'],
+        foreignKeys: ['(bank_id) references lab.bank (id)', '(id) references lab.tx (id)'],
+        primaryKey: 'id'
+      }
+    ] satisfies Case[]
+  ).flatMap((fenced): Case[] => [
+    fenced,
+    { ...fenced, view: `${fenced.view}_twin`, about: `${fenced.about} — the twin` }
+  ]),
+  {
+    view: 'v_fence_lateral_kept',
+    about:
+      'the fence adds no proof: a kept lateral fence holds the equality that ties it to ' +
+      'the queue row inside its boundary, which the key reader does not take an inner ' +
+      'join’s equality from, so the key the twin derives is not derived here',
+    origins: ['id=tx.id', 'title=bank.title'],
+    notNull: ['id', 'title'],
+    foreignKeys: ['(id) references lab.tx (id)'],
+    primaryKey: null
+  },
+  {
+    view: 'v_fence_lateral_kept_twin',
+    about: 'the twin prints the equality at the join, and its key is derived',
+    origins: ['id=tx.id', 'title=bank.title'],
+    notNull: ['id', 'title'],
+    foreignKeys: ['(id) references lab.tx (id)'],
+    primaryKey: 'id'
+  },
+  ...(['v_fence_cast', 'v_fence_string'] as const).map((view): Case => ({
+    view,
+    about: 'the literal 0 written as a bigint cast or a string is the same fence',
+    origins: ['id=tx.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.tx (id)'],
+    primaryKey: 'id'
+  })),
+  ...(
+    [
+      'v_fence_offset_one',
+      'v_fence_offset_expression',
+      'v_fence_offset_null',
+      'v_fence_limit',
+      'v_fence_limit_all',
+      'v_fence_distinct',
+      'v_fence_group',
+      'v_fence_name_twice'
+    ] as const
+  ).map((view): Case => ({
+    view,
+    about:
+      'not a fence — an OFFSET other than the literal 0, any LIMIT, a fence over a ' +
+      'de-duplication or a grouping, or a name two subqueries share: the column is ' +
+      'refused its key and non-nullness, and its relation stands from the tree',
+    origins: ['id=—'],
+    notNull: [],
+    foreignKeys: ['(id) references lab.tx (id)'],
+    primaryKey: null
+  })),
+  {
+    view: 'v_fence_union',
+    about:
+      'OFFSET 0 over a set operation is no fence: the column is refused, and the union of ' +
+      'two tables leads no relation',
+    origins: ['id=—'],
+    notNull: [],
+    foreignKeys: [],
+    primaryKey: null
   }
 ]
+
+/** Each fenced lab view and its unfenced twin, which derive the same under every regime. */
+const FENCE_TWINS = ['v_fence_bare', 'v_fence_kept', 'v_fence_join', 'v_fence_lateral']
 
 for (const testCase of CASES) {
   test(`${testCase.view}: ${testCase.about}`, () => {
@@ -2911,6 +3026,34 @@ for (const regime of REGIMES.filter((name) => name !== DEFAULT_REGIME)) {
     }
   })
 }
+
+test('a fenced view derives what its unfenced twin derives, under every regime', () => {
+  for (const regime of REGIMES) {
+    for (const view of FENCE_TWINS) {
+      assert.deepEqual(
+        contractOf(derive(view, regime)),
+        contractOf(derive(`${view}_twin`, regime)),
+        `${view} derives differently from its twin under ${regime}`
+      )
+    }
+  }
+})
+
+test('what is not a fence keeps the refusal of a query a plan may spell either way', () => {
+  for (const view of [
+    'v_fence_offset_one',
+    'v_fence_offset_expression',
+    'v_fence_offset_null',
+    'v_fence_limit',
+    'v_fence_limit_all',
+    'v_fence_distinct',
+    'v_fence_group',
+    'v_fence_union',
+    'v_fence_name_twice'
+  ]) {
+    assert.deepEqual(derive(view).refusals, ['through-an-optionally-flattened-query'], view)
+  }
+})
 
 test('a key whose columns are never NULL is a @primaryKey and never also a @unique', () => {
   // The two are one reading of the plan at different strengths: where a never-null
@@ -3183,7 +3326,8 @@ test('a view’s stored tree is read by field name, and a format it does not kno
         '({QUERY :cteList <> :targetList <> :rtable' +
           ' ({RANGETBLENTRY :alias {ALIAS :aliasname bank_range :colnames <>}' +
           ' :rtekind 0 :relid 42} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
-          ' :rtekind 1 :subquery {QUERY :cteList <> :targetList <>}})})'
+          ' :rtekind 1 :eref {ALIAS :aliasname s :colnames <>}' +
+          ' :subquery {QUERY :cteList <> :targetList <>}})})'
       ).relationAliases
     ),
     { bank_range: 42 }
@@ -3201,7 +3345,8 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // cannot say which a `CTE Scan` reads, so neither is taken.
   const shadowed = readViewTree(
     '({QUERY :targetList <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")})' +
-      ' :rtable ({RANGETBLENTRY :rtekind 1 :alias <> :subquery {QUERY :cteList' +
+      ' :rtable ({RANGETBLENTRY :rtekind 1 :alias <> :eref {ALIAS :aliasname s :colnames <>}' +
+      ' :subquery {QUERY :cteList' +
       ' ({COMMONTABLEEXPR :ctename live :ctecolnames ("b")}) :targetList <>}})})'
   )
   assert.deepEqual(Object.fromEntries(shadowed.cteColumns), {})
@@ -3248,6 +3393,15 @@ test('a view’s stored tree is read by field name, and a format it does not kno
       `rtekind ${kind}`
     )
   }
+  // A subquery entry is spelled in the plan by its `:eref` name, which a fence is crossed
+  // by: an entry without one fails the tree too.
+  assert.equal(
+    readViewTree(
+      '({QUERY :cteList <> :targetList <> :rtable' +
+        ' ({RANGETBLENTRY :alias <> :rtekind 1 :subquery {QUERY :cteList <> :targetList <>}})})'
+    ).ok,
+    false
+  )
   assert.equal(readViewTree('({QUERY :nonesuch 1})').ok, false)
   assert.equal(
     readViewTree('({QUERY :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})').ok,
@@ -4289,6 +4443,80 @@ test('a Subquery Scan is crossed only where the catalog pins it to one view', ()
     'through-an-unpinned-subquery',
     'through-an-unpinned-subquery'
   ])
+})
+
+test('a kept fence is crossed only where the plan carries one scan of its name over its own select list', () => {
+  // The fence `q` selects `tx.id` and `tx.cur_code`, in that order. A `Subquery Scan` of
+  // that name is crossed by those columns where the select list under it is that one —
+  // a column nobody above reads printed as NULL — and refused where it prints another
+  // base column at a position, or where a second scan carries the name.
+  const fence = (inner: string[]): ExplainPlanNode => ({
+    'Node Type': 'Subquery Scan',
+    Alias: 'q',
+    Output: ['q.id'],
+    Plans: [
+      {
+        'Node Type': 'Seq Scan',
+        'Parent Relationship': 'Subquery',
+        Schema: 'lab',
+        'Relation Name': 'tx',
+        Alias: 't',
+        Output: inner
+      }
+    ]
+  })
+  const fences = new Map([
+    [
+      'q',
+      {
+        columns: ['id', 'cur_code'],
+        origins: [
+          { schema: 'lab', relation: 'tx', column: 'id' },
+          { schema: 'lab', relation: 'tx', column: 'cur_code' }
+        ]
+      }
+    ]
+  ])
+  const readFenced = (plan: ExplainPlanNode) => {
+    const origins = readPlanOrigins(
+      plan,
+      1,
+      new Map(),
+      planCatalogFrom(
+        catalog,
+        fixture.strictEquality,
+        shadowedNames,
+        new Map(),
+        new Map(),
+        new Map(),
+        new Map(),
+        fences
+      )
+    )
+    assert.ok(typeof origins !== 'string')
+    return {
+      columns: origins.columns.map(
+        (sources) =>
+          sources?.map((origin) => `${origin.relation}.${origin.column}`).join('|') ?? '—'
+      ),
+      refusals: origins.refusals
+    }
+  }
+  assert.deepEqual(readFenced(fence(['t.id', 'NULL::text'])).columns, ['tx.id'])
+  assert.deepEqual(readFenced(fence(['t.cur_code', 't.id'])).refusals, [
+    'through-an-unpinned-subquery'
+  ])
+  assert.deepEqual(readFenced(fence(['t.id'])).refusals, ['through-an-unpinned-subquery'])
+  const twice: ExplainPlanNode = {
+    'Node Type': 'Nested Loop',
+    'Join Type': 'Inner',
+    Output: ['q.id'],
+    Plans: [
+      { ...fence(['t.id', 'NULL::text']), 'Parent Relationship': 'Outer' },
+      { ...fence(['t.id', 'NULL::text']), 'Parent Relationship': 'Inner', Output: [] }
+    ]
+  }
+  assert.deepEqual(readFenced(twice).refusals, ['through-an-unpinned-subquery'])
 })
 
 test('a CTE Scan is read only where the stored tree names the query’s columns and its subplan is proved', () => {

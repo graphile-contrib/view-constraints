@@ -31,6 +31,7 @@ import {
   readViews,
   readViewSources,
   resolveCteOrigins,
+  resolveFencedSubqueries,
   resolveTreeColumns,
   subqueryCandidatesFor
 } from '../src/PgViewConstraintsPlugin/collect.ts'
@@ -245,6 +246,9 @@ for (const state of STATISTICS_STATES) {
           (left, right) => left - right
         ),
         neverNullColumns: [...(facts?.neverNullColumns ?? [])].sort((left, right) => left - right),
+        fencedSubqueries: Object.fromEntries(
+          resolveFencedSubqueries(relationOids, facts?.fencedSubqueries ?? new Map(), viewTrees)
+        ),
         viewAliases,
         plan: prune(plan)
       })

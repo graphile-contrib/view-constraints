@@ -82,6 +82,20 @@ export interface PlanCatalog extends QualifierCatalog {
   cteMaterialized: ReadonlyMap<string, boolean>
   /** How many times each `WITH` query is referenced in this view's own query. */
   cteRefCount: ReadonlyMap<string, number>
+  /**
+   * Each row-preserving fence of this view's own query (`view-tree.ts`), by the name a kept
+   * `Subquery Scan` over it carries. Where `setrefs.c` removes the scan the plan prints the
+   * fence's columns flattened and they are read as such; where it keeps it, the scan is
+   * crossed like a view, by these columns, once its select list is proved the fence's own.
+   */
+  fencedSubqueries: ReadonlyMap<string, FencedSubqueryColumns>
+}
+
+/** A row-preserving fence's columns in select-list order, and the base column each reads. */
+export interface FencedSubqueryColumns {
+  columns: string[]
+  /** By position: the base column the entry is a reference to, or `null` for an expression. */
+  origins: ({ schema: string; relation: string; column: string } | null)[]
 }
 
 /** One plan node of `EXPLAIN (FORMAT JSON)`, as much of it as this reader uses. */
@@ -599,7 +613,14 @@ function cteAliasesIn(root: ExplainPlanNode): Map<string, string> {
  * view.
  */
 interface CrossableSubquery {
-  view: ViewShape
+  /** The boundary's column names, in the order the node under it prints them. */
+  columns: string[]
+  /**
+   * The view the boundary is, recorded as a waypoint of every value read through it; `null`
+   * for a row-preserving fence of the analysed view's own query (`view-tree.ts`), whose
+   * column is its select-list entry's value, of that entry's type, with no step to judge.
+   */
+  view: ViewShape | null
   /** The node under the `Subquery Scan` that carries the inner view's select list. */
   selectList: ExplainPlanNode
   /** When that node is a union, its branches; each prints the whole select list. */
@@ -647,47 +668,99 @@ function spellsTwice(column: UnionColumn): boolean {
  */
 
 /**
- * Whether everything this `Subquery Scan` says about itself agrees with the view it
+ * Whether everything this `Subquery Scan` says about itself agrees with the boundary it
  * would be pinned to. The plan offers the alias and nothing else, so the alias is
  * matched by name — and a name is only evidence while nothing contradicts it. Every
  * entry of the node's own `Output` that is a plain reference to its own alias must
- * name a column the view has; one that does not means the node is some other
+ * name a column the boundary has; one that does not means the node is some other
  * subquery that happens to be called this, and the node is left uncrossed.
  */
-function namesOnlyColumnsOf(node: ExplainPlanNode, alias: string, view: ViewShape): boolean {
+function namesOnlyColumnsOf(node: ExplainPlanNode, alias: string, columns: string[]): boolean {
   for (const entry of node.Output ?? []) {
     const reference = parseReference(entry)
     if (!reference || reference.alias !== alias) continue
-    if (!view.columns.includes(reference.column)) return false
+    if (!columns.includes(reference.column)) return false
   }
   return true
 }
 
+/**
+ * Whether the select list under a kept `Subquery Scan` is the fence's own, position for
+ * position: an entry the fence's tree traces to a base column is a bare reference to that
+ * column of a scan the plan names, and an entry it does not is not one. An entry the plan
+ * replaced by a `NULL` constant is a column nobody above the scan reads, and says nothing
+ * either way. The name is the plan's only other evidence, and the same name can stand for a
+ * subquery of a view or a function the analysed view goes through; this is what tells the
+ * fence's own select list from another's.
+ */
+function printsFenceSelectList(
+  output: string[],
+  fence: FencedSubqueryColumns,
+  relations: ReadonlyMap<string, { schema: string; relation: string }>
+): boolean {
+  if (output.length !== fence.columns.length) return false
+  return output.every((entry, position) => {
+    if (NULL_LITERAL.test(entry)) return true
+    const origin = fence.origins[position] ?? null
+    const reference = parseReference(entry)
+    const bare = reference !== null && !reference.coerced && reference.alias !== null
+    if (origin === null) return !bare
+    if (!bare) return false
+    const relation = relations.get(reference.alias ?? '')
+    return (
+      relation !== undefined &&
+      relation.schema === origin.schema &&
+      relation.relation === origin.relation &&
+      reference.column === origin.column
+    )
+  })
+}
+
 function crossableSubqueries(
   root: ExplainPlanNode,
-  candidates: ReadonlyMap<string, ViewShape>
+  candidates: ReadonlyMap<string, ViewShape>,
+  fences: ReadonlyMap<string, FencedSubqueryColumns>,
+  relations: ReadonlyMap<string, { schema: string; relation: string }>
 ): Map<string, CrossableSubquery> {
   const crossable = new Map<string, CrossableSubquery>()
-  for (const node of collectNodes(root, (candidate) => candidate['Node Type'] === SUBQUERY_SCAN)) {
+  const scans = collectNodes(root, (candidate) => candidate['Node Type'] === SUBQUERY_SCAN)
+  const scansByAlias = new Map<string, number>()
+  for (const node of scans) {
+    if (node.Alias !== undefined) {
+      scansByAlias.set(node.Alias, (scansByAlias.get(node.Alias) ?? 0) + 1)
+    }
+  }
+  for (const node of scans) {
     const alias = node.Alias
     if (alias === undefined) continue
-    const view = candidates.get(alias)
-    if (!view) continue
     const children = inputChildren(node)
     const only = children.length === 1 ? children[0] : undefined
     if (!only) continue
     const selectList = selectListNodeOf(only)
+    const view = candidates.get(alias)
+    if (!view) {
+      // A row-preserving fence of the view's own query, kept: one `Subquery Scan` of its
+      // name, over its own select list. A second scan of the name is another query's, and
+      // nothing says which one a reference reads.
+      const fence = fences.get(alias)
+      if (!fence || scansByAlias.get(alias) !== 1) continue
+      if (SET_OPERATION_NODE_TYPES.has(selectList['Node Type'])) continue
+      if (!printsFenceSelectList(selectList.Output ?? [], fence, relations)) continue
+      if (!namesOnlyColumnsOf(node, alias, fence.columns)) continue
+      crossable.set(alias, { columns: fence.columns, view: null, selectList, branches: null })
+      continue
+    }
     if (SET_OPERATION_NODE_TYPES.has(selectList['Node Type'])) {
       const branches = inputChildren(selectList)
       if (branches.length === 0) continue
       if (!branches.every((branch) => branch.Output?.length === view.columns.length)) continue
-      if (!namesOnlyColumnsOf(node, alias, view)) continue
-      crossable.set(alias, { view, selectList, branches })
+      if (!namesOnlyColumnsOf(node, alias, view.columns)) continue
+      crossable.set(alias, { columns: view.columns, view, selectList, branches })
       continue
     }
     if (selectList.Output?.length !== view.columns.length) continue
-    if (!namesOnlyColumnsOf(node, alias, view)) continue
-    crossable.set(alias, { view, selectList, branches: null })
+    if (!namesOnlyColumnsOf(node, alias, view.columns)) continue
+    crossable.set(alias, { columns: view.columns, view, selectList, branches: null })
   }
   return crossable
 }
@@ -832,7 +905,7 @@ class OriginReader {
     const nullExtended = nullExtendedIn(root)
     this.nulled = nullExtended.aliases
     this.nulledNodes = nullExtended.nodes
-    this.crossable = crossableSubqueries(root, candidates)
+    this.crossable = crossableSubqueries(root, candidates, catalog.fencedSubqueries, this.relations)
     this.aliasKinds = aliasNodeTypes(root)
     this.cteOfAlias = cteAliasesIn(root)
     this.cteSubplans = cteSubplansIn(root)
@@ -1356,7 +1429,7 @@ class OriginReader {
     reference: { column: string; coerced: boolean },
     crossing: ReadonlySet<string>
   ): Reading {
-    const position = crossable.view.columns.indexOf(reference.column)
+    const position = crossable.columns.indexOf(reference.column)
     // Every parseable reference of this node's `Output` was checked against the view's
     // columns before the node was called crossable, so a name that is not one of them
     // cannot arrive here.
@@ -1367,16 +1440,14 @@ class OriginReader {
     const inner = this.read(entry, crossing, true, crossable.selectList, position)
     if (inner.origins === null) return inner
     if (inner.origins.length === 0) return inner
-    const waypoint = {
-      schema: crossable.view.schema,
-      relation: crossable.view.name,
-      column: reference.column
-    }
+    const view = crossable.view
+    const waypoint =
+      view === null ? [] : [{ schema: view.schema, relation: view.name, column: reference.column }]
     return {
       origins: inner.origins.map((origin) => ({
         ...origin,
         coerced: origin.coerced || reference.coerced,
-        via: [...origin.via, waypoint]
+        via: [...origin.via, ...waypoint]
       })),
       nullValue: inner.nullValue,
       reason: null
@@ -1498,7 +1569,7 @@ class OriginReader {
     crossing: ReadonlySet<string>,
     branchLocal = false
   ): ExpressionNullability {
-    const position = crossable.view.columns.indexOf(column)
+    const position = crossable.columns.indexOf(column)
     if (position < 0) return 'unknown'
     if (crossable.branches) {
       return mergeNullabilities(
@@ -1605,7 +1676,7 @@ class OriginReader {
         for (const entry of entries) {
           const reference = parseReference(entry)
           if (reference?.alias !== alias) continue
-          const position = crossable.view.columns.indexOf(reference.column)
+          const position = crossable.columns.indexOf(reference.column)
           if (position < 0) continue
           positions.push(position)
           translated.push(this.representativeOutput(crossable.selectList)[position] ?? '')

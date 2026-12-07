@@ -205,7 +205,7 @@ export function readQualifiedNonNull(
     for (const [alias, crossed] of context.crossed) {
       if (crossed.branches) continue
       for (const [at, entry] of (crossed.selectList.Output ?? []).entries()) {
-        const column = crossed.view.columns[at]
+        const column = crossed.columns[at]
         if (column === undefined || !nonNull.has(element(alias, column))) continue
         const inner = resolve(entry)
         if (inner !== null && !nonNull.has(inner)) {

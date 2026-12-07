@@ -19,9 +19,9 @@ import type {
 } from './derive.ts'
 import { readPlanOrigins } from './plan-origins.ts'
 import type { ExplainPlanNode, ViewShape } from './plan-origins.ts'
-import type { PlanCatalog } from './plan-origins.ts'
+import type { FencedSubqueryColumns, PlanCatalog } from './plan-origins.ts'
 import { readViewTree } from './view-tree.ts'
-import type { TreeOrigin } from './view-tree.ts'
+import type { FencedSubquery, TreeOrigin } from './view-tree.ts'
 
 /** The one thing this module needs of a connection: run SQL, get rows. */
 export type RunQuery = <Row>(text: string, values?: unknown[]) => Promise<readonly Row[]>
@@ -519,7 +519,8 @@ export function planCatalogFrom(
   cteColumns: ReadonlyMap<string, string[]> = new Map(),
   cteOrigins: ReadonlyMap<string, (CteColumnOrigin | null)[]> = new Map(),
   cteMaterialized: ReadonlyMap<string, boolean> = new Map(),
-  cteRefCount: ReadonlyMap<string, number> = new Map()
+  cteRefCount: ReadonlyMap<string, number> = new Map(),
+  fencedSubqueries: ReadonlyMap<string, FencedSubqueryColumns> = new Map()
 ): PlanCatalog {
   return {
     uniqueKeysOf: (schema, relation) => catalog.get(`${schema}.${relation}`)?.uniqueKeys ?? [],
@@ -534,7 +535,8 @@ export function planCatalogFrom(
     cteColumns,
     cteOrigins,
     cteMaterialized,
-    cteRefCount
+    cteRefCount,
+    fencedSubqueries
   }
 }
 
@@ -562,6 +564,32 @@ export function resolveCteOrigins(
         return { schema: relation.schema, relation: relation.relation, column }
       })
     )
+  }
+  return resolved
+}
+
+/**
+ * Resolves a view's row-preserving fences' origins to the base columns they name, by fence,
+ * following an origin that names a plain view through that view's own tree as a view's own
+ * columns are (`resolveTreeColumns`): the plan prints the base column, not the view's.
+ */
+export function resolveFencedSubqueries(
+  index: RelationOidIndex,
+  fences: ReadonlyMap<string, FencedSubquery>,
+  trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'treeOrigins'>>
+): Map<string, FencedSubqueryColumns> {
+  const resolved = new Map<string, FencedSubqueryColumns>()
+  for (const [name, fence] of fences) {
+    const origins = resolveTreeColumns(index, fence.origins, trees)
+    resolved.set(name, {
+      columns: fence.columns,
+      origins: fence.columns.map((_, position) => {
+        const origin = origins.get(position)
+        return origin === undefined
+          ? null
+          : { schema: origin.schema, relation: origin.relation, column: origin.column }
+      })
+    })
   }
   return resolved
 }
@@ -596,6 +624,8 @@ export interface ViewTreeFacts {
    * a kept subquery, and the two are read differently (see `view-tree.ts` and `derive.ts`).
    */
   optionallyFlattenedColumns: Set<number>
+  /** The view's row-preserving fences, by the name a kept `Subquery Scan` carries (see `view-tree.ts`). */
+  fencedSubqueries: Map<string, FencedSubquery>
   /** The view's columns whose own select-list entry is never NULL by its shape (see `view-tree.ts`). */
   neverNullColumns: Set<number>
   /** The relation each range-table alias of the view names, by alias. */
@@ -738,6 +768,7 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
       cteAmbiguous: tree.cteAmbiguous,
       treeOrigins: tree.treeOrigins,
       optionallyFlattenedColumns: tree.optionallyFlattenedColumns,
+      fencedSubqueries: tree.fencedSubqueries,
       neverNullColumns: tree.neverNullColumns,
       relationAliases: tree.relationAliases,
       cteMaterialized: tree.cteMaterialized,
@@ -1122,7 +1153,8 @@ export async function collectViewConstraints(
           facts?.cteColumns ?? new Map(),
           resolveCteOrigins(relationOids, facts?.cteOrigins ?? new Map()),
           facts?.cteMaterialized ?? new Map(),
-          facts?.cteRefCount ?? new Map()
+          facts?.cteRefCount ?? new Map(),
+          resolveFencedSubqueries(relationOids, facts?.fencedSubqueries ?? new Map(), viewTrees)
         ),
         deriveIndexesRead
       ),
