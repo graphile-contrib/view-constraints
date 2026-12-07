@@ -1866,7 +1866,7 @@
           "notNull": true
         },
         "cur_code": {
-          "typeId": 40201,
+          "typeId": 19841,
           "typeMod": -1,
           "notNull": true
         }
@@ -2456,7 +2456,7 @@
           "notNull": false
         },
         "mystery_id": {
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1,
           "notNull": false
         }
@@ -5365,6 +5365,59 @@
     },
     {
       "schema": "lab",
+      "relation": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        },
+        "other_id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
       "relation": "v_idx_union_mixed",
       "relkind": "v",
       "foreignKeys": [],
@@ -7814,7 +7867,7 @@
   "coercions": {
     "binary": ["1043>25", "25>1043"],
     "domainBase": {
-      "40201": 25
+      "19841": 25
     }
   },
   "strictEquality": true,
@@ -8984,6 +9037,24 @@
       "schema": "lab",
       "name": "v_idx_union_all",
       "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_union_branches_indexed",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_union_fence_branch",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_union_lateral_distinct",
+      "columns": ["id", "other_id"],
       "sources": []
     },
     {
@@ -11349,7 +11420,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -21947,6 +22018,277 @@
             "Alias": "idx_lab_1",
             "Parent Relationship": "Member",
             "Filter": "(idx_lab_1.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Hash Cond": "(a.group_key = b.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Output": ["b.id", "b.group_key"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["b.id", "b.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -31882,7 +32224,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -42480,6 +42822,277 @@
             "Alias": "idx_lab_1",
             "Parent Relationship": "Member",
             "Filter": "(idx_lab_1.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Hash Cond": "(a.group_key = b.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Output": ["b.id", "b.group_key"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["b.id", "b.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -52614,7 +53227,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -64333,6 +64946,303 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Gather",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["idx_lab.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "idx_lab",
+                    "Parent Relationship": "Member",
+                    "Filter": "(idx_lab.id > 0)"
+                  },
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["x.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "x",
+                    "Parent Relationship": "Member",
+                    "Filter": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Gather",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "Member",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Outer",
+                "Filter": "(idx_lab.id > 0)"
+              }
+            ]
+          },
+          {
+            "Node Type": "Gather",
+            "Output": ["x.id"],
+            "Parent Relationship": "Member",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Outer",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Gather",
+                "Output": ["a.id", "b.id"],
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Hash Join",
+                    "Output": ["a.id", "b.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Outer",
+                    "Hash Cond": "(a.group_key = b.group_key)",
+                    "Join Filter": "(b.id <> a.id)",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a.id",
+                          "a.later",
+                          "a.group_key",
+                          "a.no_index",
+                          "a.only_partial",
+                          "a.only_expression",
+                          "a.include_only",
+                          "a.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Hash",
+                        "Output": ["b.id", "b.group_key"],
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": ["b.id", "b.group_key"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "b",
+                            "Parent Relationship": "Outer"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Gather",
+                    "Output": ["a_1.id", "a_1.group_key"],
+                    "Parent Relationship": "Outer",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["a_1.id", "a_1.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a_1",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "parallel-forced",
@@ -75110,7 +76020,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -85844,6 +86754,294 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Merge Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Output": ["idx_lab.id"],
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["idx_lab.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "idx_lab",
+                    "Parent Relationship": "Outer",
+                    "Filter": "(idx_lab.id > 0)"
+                  }
+                ]
+              },
+              {
+                "Node Type": "Sort",
+                "Output": ["x.id"],
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["x.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "x",
+                    "Parent Relationship": "Outer",
+                    "Filter": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["a.id", "b.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["a.id", "b.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Hash Join",
+                    "Output": ["a.id", "b.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Hash Cond": "(a.group_key = b.group_key)",
+                    "Join Filter": "(b.id <> a.id)",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a.id",
+                          "a.later",
+                          "a.group_key",
+                          "a.no_index",
+                          "a.only_partial",
+                          "a.only_expression",
+                          "a.include_only",
+                          "a.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Hash",
+                        "Output": ["b.id", "b.group_key"],
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": ["b.id", "b.group_key"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "b",
+                            "Parent Relationship": "Outer"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a_1.id", "x.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a_1.id",
+                          "a_1.later",
+                          "a_1.group_key",
+                          "a_1.no_index",
+                          "a_1.only_partial",
+                          "a_1.only_expression",
+                          "a_1.include_only",
+                          "a_1.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a_1",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Unique",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Sort",
+                            "Output": ["x.id"],
+                            "Parent Relationship": "Outer",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Heap Scan",
+                                "Output": ["x.id"],
+                                "Schema": "lab",
+                                "Relation Name": "idx_lab",
+                                "Alias": "x",
+                                "Parent Relationship": "Outer",
+                                "Filter": "(x.id <> a_1.id)",
+                                "Recheck Cond": "(x.group_key = a_1.group_key)",
+                                "Plans": [
+                                  {
+                                    "Node Type": "Bitmap Index Scan",
+                                    "Parent Relationship": "Outer",
+                                    "Index Name": "idx_lab_group_key_idx",
+                                    "Index Cond": "(x.group_key = a_1.group_key)"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "no-hashagg",
@@ -95962,7 +97160,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -106394,6 +107592,281 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Hash Cond": "(a.group_key = b.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Output": ["b.id", "b.group_key"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["b.id", "b.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Aggregate",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Group Key": ["x.id"],
+                    "Partial Mode": "Simple",
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Heap Scan",
+                        "Output": [
+                          "x.id",
+                          "x.later",
+                          "x.group_key",
+                          "x.no_index",
+                          "x.only_partial",
+                          "x.only_expression",
+                          "x.include_only",
+                          "x.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "x",
+                        "Parent Relationship": "Outer",
+                        "Filter": "(x.id <> a_1.id)",
+                        "Recheck Cond": "(x.group_key = a_1.group_key)",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Index Name": "idx_lab_group_key_idx",
+                            "Index Cond": "(x.group_key = a_1.group_key)"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "no-sort",
@@ -116334,7 +117807,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -127122,6 +128595,330 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Heap Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Recheck Cond": "(idx_lab.id > 0)",
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Index Scan",
+                    "Parent Relationship": "Outer",
+                    "Index Name": "idx_lab_include_idx",
+                    "Index Cond": "(idx_lab.id > 0)"
+                  }
+                ]
+              },
+              {
+                "Node Type": "Bitmap Heap Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Recheck Cond": "(x.id < 0)",
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Index Scan",
+                    "Parent Relationship": "Outer",
+                    "Index Name": "idx_lab_include_idx",
+                    "Index Cond": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Recheck Cond": "(idx_lab.id > 0)",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Parent Relationship": "Outer",
+                "Index Name": "idx_lab_include_idx",
+                "Index Cond": "(idx_lab.id > 0)"
+              }
+            ]
+          },
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Recheck Cond": "(x.id < 0)",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Parent Relationship": "Outer",
+                "Index Name": "idx_lab_include_idx",
+                "Index Cond": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Merge Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Merge Cond": "(a.group_key = b.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Index Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer",
+                    "Index Name": "idx_lab_group_key_idx"
+                  },
+                  {
+                    "Node Type": "Materialize",
+                    "Output": [
+                      "b.id",
+                      "b.later",
+                      "b.group_key",
+                      "b.no_index",
+                      "b.only_partial",
+                      "b.only_expression",
+                      "b.include_only",
+                      "b.invalid_only"
+                    ],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Index Scan",
+                        "Output": [
+                          "b.id",
+                          "b.later",
+                          "b.group_key",
+                          "b.no_index",
+                          "b.only_partial",
+                          "b.only_expression",
+                          "b.include_only",
+                          "b.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Outer",
+                        "Index Name": "idx_lab_group_key_idx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Index Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer",
+                    "Index Name": "idx_lab_include_idx"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "no-seqscan",
@@ -137279,7 +139076,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -147555,6 +149352,280 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Index Scan",
+                    "Output": [
+                      "b.id",
+                      "b.later",
+                      "b.group_key",
+                      "b.no_index",
+                      "b.only_partial",
+                      "b.only_expression",
+                      "b.include_only",
+                      "b.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "b",
+                    "Parent Relationship": "Inner",
+                    "Index Name": "idx_lab_group_key_idx",
+                    "Filter": "(b.id <> a.id)",
+                    "Index Cond": "(b.group_key = a.group_key)"
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "nestloop-only",
@@ -157333,7 +159404,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -167944,6 +170015,277 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Hash Cond": "(a.group_key = b.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a.id",
+                      "a.later",
+                      "a.group_key",
+                      "a.no_index",
+                      "a.only_partial",
+                      "a.only_expression",
+                      "a.include_only",
+                      "a.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Output": ["b.id", "b.group_key"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["b.id", "b.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "no-nestloop",
@@ -177879,7 +180221,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -188459,6 +190801,277 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["idx_lab.id"],
+        "Group Key": ["idx_lab.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Member",
+                "Filter": "(idx_lab.id > 0)"
+              },
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["x.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "x",
+                "Parent Relationship": "Member",
+                "Filter": "(x.id < 0)"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Aggregate",
+        "Output": ["a.id", "b.id"],
+        "Group Key": ["a.id", "b.id"],
+        "Partial Mode": "Simple",
+        "Plans": [
+          {
+            "Node Type": "Append",
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Output": ["a.id", "b.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Hash Cond": "(b.group_key = a.group_key)",
+                "Join Filter": "(b.id <> a.id)",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "b.id",
+                      "b.later",
+                      "b.group_key",
+                      "b.no_index",
+                      "b.only_partial",
+                      "b.only_expression",
+                      "b.include_only",
+                      "b.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "b",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Output": ["a.id", "a.group_key"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": ["a.id", "a.group_key"],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "Node Type": "Nested Loop",
+                "Output": ["a_1.id", "x.id"],
+                "Join Type": "Inner",
+                "Parent Relationship": "Member",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": [
+                      "a_1.id",
+                      "a_1.later",
+                      "a_1.group_key",
+                      "a_1.no_index",
+                      "a_1.only_partial",
+                      "a_1.only_expression",
+                      "a_1.include_only",
+                      "a_1.invalid_only"
+                    ],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "a_1",
+                    "Parent Relationship": "Outer"
+                  },
+                  {
+                    "Node Type": "Unique",
+                    "Output": ["x.id"],
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Sort",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Outer",
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Heap Scan",
+                            "Output": ["x.id"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "(x.id <> a_1.id)",
+                            "Recheck Cond": "(x.group_key = a_1.group_key)",
+                            "Plans": [
+                              {
+                                "Node Type": "Bitmap Index Scan",
+                                "Parent Relationship": "Outer",
+                                "Index Name": "idx_lab_group_key_idx",
+                                "Index Cond": "(x.group_key = a_1.group_key)"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "genetic-join-order",
@@ -198384,7 +200997,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -208682,6 +211295,283 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["idx_lab.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "idx_lab",
+                    "Parent Relationship": "Member",
+                    "Filter": "(idx_lab.id > 0)"
+                  },
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["x.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "x",
+                    "Parent Relationship": "Member",
+                    "Filter": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["a.id", "b.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["a.id", "b.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a.id", "b.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Join Filter": "((b.id <> a.id) AND (a.group_key = b.group_key))",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a.id",
+                          "a.later",
+                          "a.group_key",
+                          "a.no_index",
+                          "a.only_partial",
+                          "a.only_expression",
+                          "a.include_only",
+                          "a.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "b.id",
+                          "b.later",
+                          "b.group_key",
+                          "b.no_index",
+                          "b.only_partial",
+                          "b.only_expression",
+                          "b.include_only",
+                          "b.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Inner"
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a_1.id", "x.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a_1.id",
+                          "a_1.later",
+                          "a_1.group_key",
+                          "a_1.no_index",
+                          "a_1.only_partial",
+                          "a_1.only_expression",
+                          "a_1.include_only",
+                          "a_1.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a_1",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Aggregate",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Inner",
+                        "Group Key": ["x.id"],
+                        "Partial Mode": "Simple",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": [
+                              "x.id",
+                              "x.later",
+                              "x.group_key",
+                              "x.no_index",
+                              "x.only_partial",
+                              "x.only_expression",
+                              "x.include_only",
+                              "x.invalid_only"
+                            ],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "((x.id <> a_1.id) AND (x.group_key = a_1.group_key))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "production/default",
@@ -214652,7 +217542,7 @@
         "Node Type": "Nested Loop",
         "Output": ["t.id", "t.bank_id"],
         "Join Type": "Inner",
-        "Join Filter": "(t.bank_id = b.id)",
+        "Join Filter": "(b.id = t.bank_id)",
         "Plans": [
           {
             "Node Type": "Seq Scan",
@@ -218355,7 +221245,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -228571,6 +231461,283 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["idx_lab.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "idx_lab",
+                    "Parent Relationship": "Member",
+                    "Filter": "(idx_lab.id > 0)"
+                  },
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["x.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "x",
+                    "Parent Relationship": "Member",
+                    "Filter": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["a.id", "b.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["a.id", "b.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a.id", "b.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Join Filter": "((b.id <> a.id) AND (a.group_key = b.group_key))",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a.id",
+                          "a.later",
+                          "a.group_key",
+                          "a.no_index",
+                          "a.only_partial",
+                          "a.only_expression",
+                          "a.include_only",
+                          "a.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "b.id",
+                          "b.later",
+                          "b.group_key",
+                          "b.no_index",
+                          "b.only_partial",
+                          "b.only_expression",
+                          "b.include_only",
+                          "b.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "b",
+                        "Parent Relationship": "Inner"
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a_1.id", "x.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a_1.id",
+                          "a_1.later",
+                          "a_1.group_key",
+                          "a_1.no_index",
+                          "a_1.only_partial",
+                          "a_1.only_expression",
+                          "a_1.include_only",
+                          "a_1.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a_1",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Aggregate",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Inner",
+                        "Group Key": ["x.id"],
+                        "Partial Mode": "Simple",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": [
+                              "x.id",
+                              "x.later",
+                              "x.group_key",
+                              "x.no_index",
+                              "x.only_partial",
+                              "x.only_expression",
+                              "x.include_only",
+                              "x.invalid_only"
+                            ],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "((x.id <> a_1.id) AND (x.group_key = a_1.group_key))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_union_mixed",
       "relkind": "v",
       "regime": "production/nestloop-only",
@@ -234536,7 +237703,7 @@
         "Node Type": "Nested Loop",
         "Output": ["t.id", "t.bank_id"],
         "Join Type": "Inner",
-        "Join Filter": "(t.bank_id = b.id)",
+        "Join Filter": "(b.id = t.bank_id)",
         "Plans": [
           {
             "Node Type": "Seq Scan",
@@ -238246,7 +241413,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 41181,
+          "typeId": 20821,
           "typeMod": -1
         }
       ],
@@ -248682,6 +251849,282 @@
             "Alias": "idx_lab_1",
             "Parent Relationship": "Member",
             "Filter": "(idx_lab_1.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_branches_indexed",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_branches_indexed", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["idx_lab.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "idx_lab",
+                    "Parent Relationship": "Member",
+                    "Filter": "(idx_lab.id > 0)"
+                  },
+                  {
+                    "Node Type": "Seq Scan",
+                    "Output": ["x.id"],
+                    "Schema": "lab",
+                    "Relation Name": "idx_lab",
+                    "Alias": "x",
+                    "Parent Relationship": "Member",
+                    "Filter": "(x.id < 0)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_fence_branch",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {
+        "q": {
+          "columns": ["id"],
+          "origins": [
+            {
+              "schema": "lab",
+              "relation": "idx_lab",
+              "column": "id"
+            }
+          ]
+        }
+      },
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "idx_lab", "q", "v_idx_union_fence_branch", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [0],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Append",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Member",
+            "Filter": "(idx_lab.id > 0)"
+          },
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["x.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "x",
+            "Parent Relationship": "Member",
+            "Filter": "(x.id < 0)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_union_lateral_distinct",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        },
+        {
+          "name": "other_id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {},
+      "cteOrigins": {},
+      "cteAmbiguous": [],
+      "cteMaterialized": {},
+      "cteRefCount": {},
+      "treeColumns": {},
+      "optionallyFlattenedColumns": [1],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["*SELECT* 1", "*SELECT* 2", "b", "o", "v_idx_union_lateral_distinct", "x"],
+        "withQueries": []
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Unique",
+        "Output": ["a.id", "b.id"],
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Output": ["a.id", "b.id"],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Append",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Hash Join",
+                    "Output": ["a.id", "b.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Hash Cond": "(a.group_key = b.group_key)",
+                    "Join Filter": "(b.id <> a.id)",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a.id",
+                          "a.later",
+                          "a.group_key",
+                          "a.no_index",
+                          "a.only_partial",
+                          "a.only_expression",
+                          "a.include_only",
+                          "a.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Hash",
+                        "Output": ["b.id", "b.group_key"],
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": ["b.id", "b.group_key"],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "b",
+                            "Parent Relationship": "Outer"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Nested Loop",
+                    "Output": ["a_1.id", "x.id"],
+                    "Join Type": "Inner",
+                    "Parent Relationship": "Member",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Output": [
+                          "a_1.id",
+                          "a_1.later",
+                          "a_1.group_key",
+                          "a_1.no_index",
+                          "a_1.only_partial",
+                          "a_1.only_expression",
+                          "a_1.include_only",
+                          "a_1.invalid_only"
+                        ],
+                        "Schema": "lab",
+                        "Relation Name": "idx_lab",
+                        "Alias": "a_1",
+                        "Parent Relationship": "Outer"
+                      },
+                      {
+                        "Node Type": "Aggregate",
+                        "Output": ["x.id"],
+                        "Parent Relationship": "Inner",
+                        "Group Key": ["x.id"],
+                        "Partial Mode": "Simple",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Output": [
+                              "x.id",
+                              "x.later",
+                              "x.group_key",
+                              "x.no_index",
+                              "x.only_partial",
+                              "x.only_expression",
+                              "x.include_only",
+                              "x.invalid_only"
+                            ],
+                            "Schema": "lab",
+                            "Relation Name": "idx_lab",
+                            "Alias": "x",
+                            "Parent Relationship": "Outer",
+                            "Filter": "((x.id <> a_1.id) AND (x.group_key = a_1.group_key))"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

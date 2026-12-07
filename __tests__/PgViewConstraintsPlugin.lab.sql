@@ -1234,6 +1234,34 @@ create view v_idx_union_mixed as
   select id from idx_lab
   union all
   select id from idx_unindexed;
+-- A set operation's select list names its leftmost branch only; every branch is read for
+-- each column.
+-- POSITIVE: a UNION whose every branch reaches the index, the second through a subquery
+-- that is pulled up.
+create view v_idx_union_branches_indexed as
+  select id from idx_lab where id > 0
+  union
+  select q.id from (select x.id from idx_lab x where x.id < 0) q;
+-- NEGATIVE: the second branch reads `id` through a row-preserving fence, which takes no
+-- condition from above and whose trivial scan the plan drops.
+create view v_idx_union_fence_branch as
+  select id from idx_lab where id > 0
+  union all
+  select q.id from (select x.id from idx_lab x where x.id < 0 offset 0) q;
+-- NEGATIVE for `other_id` only: the second branch reads it through a lateral
+-- `DISTINCT … OFFSET 0`, which is no fence and which a plan may print flattened or kept,
+-- so the column is refused; `id` is read from the table in both branches and stays backed.
+create view v_idx_union_lateral_distinct as
+  select a.id, b.id as other_id
+  from idx_lab a join idx_lab b on b.group_key = a.group_key and b.id <> a.id
+  union
+  select a.id, o.id
+  from idx_lab a
+       cross join lateral (
+         select distinct x.id from idx_lab x
+         where x.group_key = a.group_key and x.id <> a.id
+         offset 0
+       ) o;
 -- POSITIVE and NEGATIVE of a materialized view's own indexes: the origin read stops at
 -- the scan of the stored copy, and only the columns it indexes are backed there.
 create materialized view m_idx as select id, later from idx_lab;

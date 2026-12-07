@@ -310,6 +310,16 @@ a bare projection — is pulled up
 wherever it stands, and its columns are read as usual, and so are a set operation's, whose
 pull-up is a rule of its own rather than a matter of cost.
 
+A set operation's column is traced into **every** branch. The stored tree spells a set
+operation's select list as columns of its leftmost branch alone, while each column's value is
+the entry at the same position of every branch (`:setOperations`); the reader follows each
+column to that entry in each branch and on through the branch's own range table, as it does
+for the view's own select list. A column one branch reads through a query a plan may print
+two ways is refused, and one a branch reads through a row-preserving fence (below) is not
+index-backed, whichever branch it is; a branch whose own query groups, de-duplicates, limits
+or is a fence stands over every column it returns. Such a column has no stored origin to
+lead a relation from either: the tree records none for a set operation's column.
+
 A `FROM (SELECT …)` subquery that would be simple but for an `OFFSET` of the literal `0`, with
 no `LIMIT` and no set operation, is a **row-preserving fence**, and its columns are read as
 the same subquery's without the `OFFSET 0`: PostgreSQL never pulls a query with an `OFFSET`
@@ -461,7 +471,9 @@ A view column is index-backed when all of these hold:
    and, where the scan over it is trivial, the scan too. A `Group`/`Aggregate` passes
    when the column is in its group key. Only the path counts: a blocker in another branch
    of the plan does not affect the column.
-4. For a `UNION ALL`, the column is index-backed only where every branch is.
+4. For a set operation (`UNION`, `UNION ALL`), the column is index-backed only where every
+   branch is — each branch by rules 1–3, including a fence the plan drops in a branch other
+   than the leftmost.
 
 A column that fails names why in the report: `no-index-on-base-column`,
 `only-partial-index`, `condition-stops-above-the-scan`, or the step-1 refusal that left it

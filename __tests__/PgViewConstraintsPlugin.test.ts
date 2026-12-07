@@ -2621,6 +2621,41 @@ const CASES: Case[] = [
     relationRefusals: { id: 'union-branches-share-no-key' }
   },
   {
+    view: 'v_idx_union_branches_indexed',
+    about:
+      'every branch of a UNION reaches the index, the second through a subquery pulled ' +
+      'up into it',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: 'id',
+    indexBacked: { id: true }
+  },
+  {
+    view: 'v_idx_union_fence_branch',
+    about:
+      'the second branch of a UNION ALL reads the column through a fence the plan drops: ' +
+      'a branch other than the leftmost is read from the stored tree too',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_union_lateral_distinct',
+    about:
+      'the second branch of a UNION reads one column through a lateral DISTINCT … ' +
+      'OFFSET 0 a plan may print either way: that column is refused — a set operation’s ' +
+      'column has no stored origin to lead a relation from — and the column both branches ' +
+      'read from the table stays backed',
+    origins: ['id=idx_lab.id', 'other_id=—'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: true, other_id: 'through-an-optionally-flattened-query' }
+  },
+  {
     view: 'v_over_m_idx',
     about:
       'a materialized view origin is asked about its own indexes: the indexed column is ' +
@@ -3368,7 +3403,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // fields it reads; the lab fixture is the real guard, a case per version, since a
   // major-version change to the format would leave the CTE lab views unread.
   const action =
-    '({QUERY :targetList ({TARGETENTRY :expr <> :resno 1 :resname id :resorigtbl 99 :resorigcol 3}' +
+    '({QUERY :setOperations <> :targetList ({TARGETENTRY :expr <> :resno 1 :resname id :resorigtbl 99 :resorigcol 3}' +
     ' {TARGETENTRY :expr <> :resno 2 :resname nm :resorigtbl 0 :resorigcol 0})' +
     ' :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a" "b")})})'
   const tree = readViewTree(action)
@@ -3380,12 +3415,12 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(
     Object.fromEntries(
       readViewTree(
-        '({QUERY :cteList <> :targetList <> :rtable' +
+        '({QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
           ' ({RANGETBLENTRY :alias {ALIAS :aliasname bank_range :colnames <>}' +
           ' :eref {ALIAS :aliasname bank_range :colnames <>}' +
           ' :rtekind 0 :relid 42 :inFromCl true} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
           ' :rtekind 1 :eref {ALIAS :aliasname s :colnames <>}' +
-          ' :subquery {QUERY :cteList <> :targetList <>}})})'
+          ' :subquery {QUERY :setOperations <> :cteList <> :targetList <>}})})'
       ).relationAliases
     ),
     { bank_range: 42 }
@@ -3394,7 +3429,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(
     Object.fromEntries(
       readViewTree(
-        '({QUERY :targetList <> :cteList ({COMMONTABLEEXPR :ctename *S*\\ 1 :ctecolnames ("x")})})'
+        '({QUERY :setOperations <> :targetList <> :cteList ({COMMONTABLEEXPR :ctename *S*\\ 1 :ctecolnames ("x")})})'
       ).cteColumns
     ),
     { '*S* 1': ['x'] }
@@ -3402,9 +3437,9 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // A `WITH` name at two query levels is ambiguous: the plan spells both by it and
   // cannot say which a `CTE Scan` reads, so neither is taken.
   const shadowed = readViewTree(
-    '({QUERY :targetList <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")})' +
+    '({QUERY :setOperations <> :targetList <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")})' +
       ' :rtable ({RANGETBLENTRY :rtekind 1 :alias <> :eref {ALIAS :aliasname s :colnames <>}' +
-      ' :subquery {QUERY :cteList' +
+      ' :subquery {QUERY :setOperations <> :cteList' +
       ' ({COMMONTABLEEXPR :ctename live :ctecolnames ("b")}) :targetList <>}})})'
   )
   assert.deepEqual(Object.fromEntries(shadowed.cteColumns), {})
@@ -3415,13 +3450,13 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(
     [
       ...readViewTree(
-        '({QUERY :cteList' +
+        '({QUERY :setOperations <> :cteList' +
           ' ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")' +
           ' :ctematerialized 0 :cterefcount 1 :cterecursive false' +
-          ' :ctequery {QUERY :hasAggs true :cteList <> :targetList <>}}' +
+          ' :ctequery {QUERY :setOperations <> :hasAggs true :cteList <> :targetList <>}}' +
           ' {COMMONTABLEEXPR :ctename live :ctecolnames ("b")' +
           ' :ctematerialized 0 :cterefcount 1 :cterecursive false' +
-          ' :ctequery {QUERY :hasAggs false :cteList <> :targetList <>}})' +
+          ' :ctequery {QUERY :setOperations <> :hasAggs false :cteList <> :targetList <>}})' +
           ' :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 1 :varlevelsup 0}' +
           ' :resorigtbl 0 :resorigcol 0})' +
           ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname live :colnames <>}' +
@@ -3433,20 +3468,20 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // A constant array (`:constvalue […]`) is read, not treated as a format break.
   assert.equal(
     readViewTree(
-      '({QUERY :cteList <> :targetList <> :jointree {FROMEXPR :quals {CONST :constisnull false :constvalue 1 [ 0 0 ]}}})'
+      '({QUERY :setOperations <> :cteList <> :targetList <> :jointree {FROMEXPR :quals {CONST :constisnull false :constvalue 1 [ 0 0 ]}}})'
     ).ok,
     true
   )
   // A field the reader needs on a node it reads, missing, is a format change: the whole
   // tree fails rather than hand back a partial answer.
-  assert.equal(readViewTree('({QUERY :cteList <> :targetList <>})').ok, true)
+  assert.equal(readViewTree('({QUERY :setOperations <> :cteList <> :targetList <>})').ok, true)
   // A range-table entry carries what its kind is read by — a `WITH` entry its name, a
   // subquery entry its query, a `GROUP` entry its expressions — and an entry missing it
   // fails the tree the same way.
   for (const kind of ['1', '3', '6', '9']) {
     assert.equal(
       readViewTree(
-        '({QUERY :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <>' +
+        '({QUERY :setOperations <> :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <>' +
           ` :eref {ALIAS :aliasname e :colnames <>} :rtekind ${kind}})})`
       ).ok,
       false,
@@ -3457,7 +3492,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // counted by (`PlanNames`): an entry without one fails the tree too.
   assert.equal(
     readViewTree(
-      '({QUERY :cteList <> :targetList <> :rtable' +
+      '({QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
         ' ({RANGETBLENTRY :alias <> :rtekind 0 :relid 42})})'
     ).ok,
     false
@@ -3468,7 +3503,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // that are in no `FROM` (`:inFromCl false`): their names stand in the plan's range table,
   // but the rewriter expands neither, so neither is a relation the plan reads.
   const counted = readViewTree(
-    '({QUERY :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
+    '({QUERY :setOperations <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
       ' :rtable ({RANGETBLENTRY :alias {ALIAS :aliasname old :colnames <>}' +
       ' :eref {ALIAS :aliasname old :colnames <>} :rtekind 0 :relid 99 :inFromCl false}' +
       ' {RANGETBLENTRY :alias {ALIAS :aliasname new :colnames <>}' +
@@ -3478,7 +3513,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname f :colnames <>} :rtekind 3' +
       ' :functions ({RANGETBLFUNCTION :funcexpr {FUNCEXPR :funcid 7}})}' +
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>} :rtekind 1' +
-      ' :subquery {QUERY :cteList <> :targetList <> :rtable' +
+      ' :subquery {QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
       ' ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname t :colnames <>}' +
       ' :rtekind 0 :relid 43 :inFromCl true})}})})'
   )
@@ -3493,12 +3528,19 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(Object.fromEntries(counted.planNames.withQueries), { live: 1 })
   assert.deepEqual(counted.planNames.relations.sort(), [42, 43])
   assert.deepEqual(counted.planNames.functionsInFrom, [7])
-  assert.equal(readViewTree('({QUERY :nonesuch 1})').ok, false)
+  assert.equal(readViewTree('({QUERY :setOperations <> :nonesuch 1})').ok, false)
   assert.equal(
-    readViewTree('({QUERY :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})').ok,
+    readViewTree(
+      '({QUERY :setOperations <> :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})'
+    ).ok,
     false
   )
-  for (const garbage of ['', 'not a tree', '({QUERY])', '({QUERY :x (unclosed}']) {
+  for (const garbage of [
+    '',
+    'not a tree',
+    '({QUERY])',
+    '({QUERY :setOperations <> :x (unclosed}'
+  ]) {
     const broken = readViewTree(garbage)
     assert.equal(broken.ok, false, JSON.stringify(garbage))
     assert.deepEqual(Object.fromEntries(broken.cteColumns), {})
@@ -4114,7 +4156,11 @@ test('the index catalog is read only for the opt-in derivation', async () => {
     if (text.includes('server_version_num')) return [{ version: 180000 }] as Row[]
     if (text.includes('FROM pg_rewrite rule')) {
       return [
-        { schema: 'lab', view: 'plain', action: '({QUERY :targetList <> :cteList <>})' }
+        {
+          schema: 'lab',
+          view: 'plain',
+          action: '({QUERY :setOperations <> :targetList <> :cteList <>})'
+        }
       ] as Row[]
     }
     if (text.includes('FROM pg_class class')) return TWO_VIEWS as Row[]
@@ -4145,7 +4191,13 @@ test('the stored rewrite tree is read only on a major the format is checked agai
       issued.push(text)
       if (text.includes('server_version_num')) return [{ version }] as Row[]
       if (text.includes('FROM pg_policy')) return [] as Row[]
-      return [{ schema: 'lab', view: 'v', action: '({QUERY :targetList <> :cteList <>})' }] as Row[]
+      return [
+        {
+          schema: 'lab',
+          view: 'v',
+          action: '({QUERY :setOperations <> :targetList <> :cteList <>})'
+        }
+      ] as Row[]
     }
     return { issued, read: readViewTrees(query, ['lab']) }
   }

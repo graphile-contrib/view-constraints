@@ -435,7 +435,8 @@ export interface FencedSubquery {
  * (`BOOL`, …) are not listed: nothing is taken from them.
  */
 const REQUIRED_NODE_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
-  ['QUERY', ['cteList', 'targetList']],
+  ['QUERY', ['cteList', 'targetList', 'setOperations']],
+  ['RANGETBLREF', ['rtindex']],
   ['TARGETENTRY', ['resorigtbl', 'resorigcol', 'expr']],
   ['COMMONTABLEEXPR', ['ctename', 'ctecolnames']],
   ['RANGETBLENTRY', ['rtekind', 'alias', 'eref']],
@@ -863,12 +864,37 @@ export function readViewTree(action: string): ViewTree {
    * followed: it stands over a query of its own whose value the plan prints as a subplan,
    * which the reader refuses there. A path the walk cannot follow says so instead of
    * answering.
+   *
+   * A query whose body is a set operation names only its leftmost branch: the parser writes
+   * every column of its select list as a `Var` of that branch's entry
+   * (`transformSetOperationStmt`), while each column's value is the entry at the same
+   * position of **every** branch (`:setOperations`, a tree of `RANGETBLREF`s). Such a `Var`
+   * is traced into every branch, so a level any branch reads for the column is a level the
+   * column reads.
    */
   interface Trace {
     keys: Set<string>
     unfollowed: boolean
   }
-  const trace = (value: Dumped, rtable: Dumped[], depth: number): Trace => {
+  /** A query's range table, and the entries of its set operation's branches, if it is one. */
+  interface Scope {
+    rtable: Dumped[]
+    /** The branches' entries, `undefined` where a `RANGETBLREF` names none; `null` without a set operation. */
+    branches: (Dumped | undefined)[] | null
+  }
+  const scopeOf = (query: Extract<Dumped, { kind: 'node' }>): Scope => {
+    const rtable = nodesOf(query.fields.get('rtable'))
+    const operation = query.fields.get('setOperations')
+    if (operation?.kind !== 'node') return { rtable, branches: null }
+    const branches: (Dumped | undefined)[] = []
+    walkDumped(operation, (node) => {
+      if (node.type !== 'RANGETBLREF') return
+      const index = numberOf(node.fields.get('rtindex'))
+      branches.push(index === null ? undefined : rtable[index - 1])
+    })
+    return { rtable, branches }
+  }
+  const trace = (value: Dumped, scope: Scope, depth: number): Trace => {
     const result: Trace = { keys: new Set(), unfollowed: false }
     const merge = (inner: Trace): void => {
       for (const key of inner.keys) result.keys.add(key)
@@ -879,7 +905,7 @@ export function readViewTree(action: string): ViewTree {
       return result
     }
     if (value.kind === 'list') {
-      for (const item of value.items) merge(trace(item, rtable, depth))
+      for (const item of value.items) merge(trace(item, scope, depth))
       return result
     }
     if (value.kind !== 'node') return result
@@ -903,9 +929,34 @@ export function readViewTree(action: string): ViewTree {
         result.unfollowed = true
         return result
       }
-      const entry = rtable[varno - 1]
+      const entry = scope.rtable[varno - 1]
       if (entry?.kind !== 'node') {
         result.unfollowed = true
+        return result
+      }
+      // A column of a set operation: the entry at the same position of every branch, each
+      // traced in its branch's own range table as the view's own select list is, and the
+      // branch itself where its own work — a grouping, a de-duplication, a limit, an
+      // `OFFSET 0` — stands over every column it returns.
+      if (scope.branches?.includes(entry)) {
+        for (const branch of scope.branches) {
+          const subquery =
+            branch?.kind === 'node' && textOf(branch.fields.get('rtekind')) === '1'
+              ? branch.fields.get('subquery')
+              : undefined
+          const key = branch?.kind === 'node' ? subqueryKeys.get(branch) : undefined
+          const column =
+            subquery?.kind === 'node'
+              ? nodesOf(subquery.fields.get('targetList'))[attno - 1]
+              : undefined
+          const expr = column?.kind === 'node' ? column.fields.get('expr') : undefined
+          if (subquery?.kind !== 'node' || key === undefined || expr === undefined) {
+            result.unfollowed = true
+            continue
+          }
+          if (!simpleQuery(subquery) || rowPreservingFence(subquery)) result.keys.add(key)
+          merge(trace(expr, scopeOf(subquery), depth + 1))
+        }
         return result
       }
       const kind = textOf(entry.fields.get('rtekind'))
@@ -929,24 +980,24 @@ export function readViewTree(action: string): ViewTree {
           result.unfollowed = true
           return result
         }
-        return trace(grouped, rtable, depth + 1)
+        return trace(grouped, scope, depth + 1)
       }
       // A function, a `VALUES` list, a join, a table function, a kind the reader does not
       // know: the value comes from something this walk can say nothing about.
       result.unfollowed = true
       return result
     }
-    for (const field of value.fields.values()) merge(trace(field, rtable, depth))
+    for (const field of value.fields.values()) merge(trace(field, scope, depth))
     return result
   }
   const readsOf = (query: Extract<Dumped, { kind: 'node' }> | undefined): Set<string> => {
     const keys = new Set<string>()
     if (query === undefined) return keys
-    const rtable = nodesOf(query.fields.get('rtable'))
+    const scope = scopeOf(query)
     for (const [field, value] of query.fields) {
       // The `WITH` list holds queries of their own, whose reads are their own too.
       if (field === 'cteList') continue
-      for (const key of trace(value, rtable, 0).keys) keys.add(key)
+      for (const key of trace(value, scope, 0).keys) keys.add(key)
     }
     return keys
   }
@@ -996,12 +1047,12 @@ export function readViewTree(action: string): ViewTree {
   // A column whose value stands on a level a plan may spell either way — or on a path the
   // walk cannot follow at all — has no answer that holds across plans, and is named here to
   // be refused rather than read (`derive.ts`).
-  const ownRtable = nodesOf(top.fields.get('rtable'))
+  const ownScope = scopeOf(top)
   for (const [position, entry] of nodesOf(top.fields.get('targetList')).entries()) {
     if (entry.kind !== 'node') continue
     const expr = entry.fields.get('expr')
     if (expr === undefined) continue
-    const traced = trace(expr, ownRtable, 0)
+    const traced = trace(expr, ownScope, 0)
     if (traced.unfollowed || [...traced.keys].some((key) => uncertain.has(key))) {
       tree.optionallyFlattenedColumns.add(position)
     }
