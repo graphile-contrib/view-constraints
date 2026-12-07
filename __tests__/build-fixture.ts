@@ -20,7 +20,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import pg from 'pg'
 import {
+  columnsThroughFence,
   explainStatement,
+  namesSpelledOnceInPlan,
+  outerNameOf,
   readCatalogRelations,
   readRelationOids,
   readShadowedNames,
@@ -31,6 +34,7 @@ import {
   readViews,
   readViewSources,
   resolveCteOrigins,
+  resolveFencedSubqueries,
   resolveTreeColumns,
   subqueryCandidatesFor
 } from '../src/PgViewConstraintsPlugin/collect.ts'
@@ -245,6 +249,22 @@ for (const state of STATISTICS_STATES) {
           (left, right) => left - right
         ),
         neverNullColumns: [...(facts?.neverNullColumns ?? [])].sort((left, right) => left - right),
+        fencedSubqueries: Object.fromEntries(
+          resolveFencedSubqueries(relationOids, facts?.fencedSubqueries ?? new Map(), viewTrees)
+        ),
+        namesSpelledOnce: (() => {
+          const names = namesSpelledOnceInPlan(
+            `${view.schema}.${view.view}`,
+            outerNameOf(view),
+            viewTrees,
+            relationOids,
+            treeRead.policies
+          )
+          return { scans: [...names.scans].sort(), withQueries: [...names.withQueries].sort() }
+        })(),
+        fencedColumns: [...columnsThroughFence(relationOids, facts, viewTrees)].sort(
+          (left, right) => left - right
+        ),
         viewAliases,
         plan: prune(plan)
       })

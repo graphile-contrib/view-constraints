@@ -22,7 +22,7 @@
 // wrote it. Taken together, and transitively, over a whole block of inner joins at
 // once, they answer the same under all of them.
 
-import type { ExplainPlanNode, ViewShape } from './plan-origins.ts'
+import type { ExplainPlanNode } from './plan-origins.ts'
 
 /** A unique key of a base relation, as `pg_index` states it. */
 export interface RelationUniqueKey {
@@ -75,10 +75,14 @@ export interface KeyReadingContext {
   passThrough: ReadonlySet<string>
   /** `Append`, `Merge Append`. */
   unioning: ReadonlySet<string>
-  /** `Subquery Scan` nodes the catalog pins to one view, by alias. */
+  /**
+   * `Subquery Scan` nodes the reader crosses, by alias: one the catalog pins to one view,
+   * or a row-preserving fence of the view's own query. `columns` are the boundary's column
+   * names in the order its child prints them.
+   */
   crossed: ReadonlyMap<
     string,
-    { view: ViewShape; selectList: ExplainPlanNode; branches: ExplainPlanNode[] | null }
+    { columns: string[]; selectList: ExplainPlanNode; branches: ExplainPlanNode[] | null }
   >
   /** Which inputs of a join of this type the join nulls: `Outer`, `Inner`. */
   nulledSides(joinType: string): ReadonlySet<string>
@@ -617,7 +621,7 @@ class KeyReader {
     for (const key of keys) {
       const next = renamed(key, (value) => {
         const at = positions ? positions.get(value) : Number(value.slice(1))
-        const column = at === undefined ? undefined : crossed.view.columns[at]
+        const column = at === undefined ? undefined : crossed.columns[at]
         return column === undefined ? null : element(alias, column)
       })
       if (next) renamedKeys.push(next)
@@ -743,7 +747,7 @@ class KeyReader {
         if (crossed && !crossed.branches) {
           for (const [at, entry] of (crossed.selectList.Output ?? []).entries()) {
             const inner = this.bareElement(entry)
-            const column = crossed.view.columns[at]
+            const column = crossed.columns[at]
             if (inner !== null && column !== undefined) {
               found.push([element(node.Alias, column), inner])
             }

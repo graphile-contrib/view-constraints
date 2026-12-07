@@ -546,7 +546,8 @@ export function deriveViewConstraints(
   neverNullShapeColumns: ReadonlySet<number> = new Set(),
   treeRead = true,
   deriveIndexes = false,
-  distinctOnViews: ReadonlySet<string> = new Set()
+  distinctOnViews: ReadonlySet<string> = new Set(),
+  fencedColumns: ReadonlySet<number> = new Set()
 ): ViewDerivation {
   const notes: string[] = []
   const columns = viewColumns.map((column) => column.name)
@@ -1080,7 +1081,11 @@ export function deriveViewConstraints(
           origin.column
         )
         if (!backing.indexed) return { column, indexed: false, reason: backing.reason }
-        if (origin.conditionStops || crossingDistinctOn) {
+        // A row-preserving fence takes no condition from above (`subquery_is_pushdown_safe`
+        // refuses a query with an `OFFSET`), and the plan need not print it: where the scan
+        // over it is trivial, `setrefs.c` removes it. The tree names the columns it stands
+        // under (`view-tree.ts`, `fencedColumns`).
+        if (origin.conditionStops || crossingDistinctOn || fencedColumns.has(index)) {
           return { column, indexed: false, reason: 'condition-stops-above-the-scan' }
         }
       }
