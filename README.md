@@ -471,8 +471,10 @@ A view column is index-backed when all of these hold:
    view, its own indexes are the ones asked about.
 3. No node on the path from the view's output to the scan of that base column stops a
    condition: a `WindowAgg`, a `Limit` (LIMIT/OFFSET inside the view), a `ProjectSet` (a
-   set-returning function in a select list), a `Sample Scan` (`TABLESAMPLE`), a
-   `DISTINCT ON` whose output the column passes through, or a row-preserving fence
+   set-returning function in a select list), a `Sample Scan` (`TABLESAMPLE`), a `CTE Scan`
+   (a `WITH` query PostgreSQL materializes keeps every condition as its own `Filter`, above
+   all the rows of the query; one it inlines leaves no `CTE Scan`), a `DISTINCT ON` whose
+   output the column passes through, or a row-preserving fence
    (`OFFSET 0`, see "Non-nullness") the column is read through, in the view's own query or
    in a view on the way — read from the stored tree, since the plan drops the `OFFSET 0`
    and, where the scan over it is trivial, the scan too. A `Group`/`Aggregate` passes

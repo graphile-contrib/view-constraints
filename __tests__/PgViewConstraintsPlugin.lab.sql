@@ -1329,6 +1329,29 @@ create view v_idx_distinct_on_indexed_order as
   select distinct on (id) id, later from idx_lab order by id;
 -- NEGATIVE: a TABLESAMPLE is a Sample Scan on the path.
 create view v_idx_sample as select id from idx_lab tablesample system (10);
+-- A `WITH` query PostgreSQL materializes takes no condition from above: its `CTE Scan` keeps
+-- the condition as a `Filter`. One it inlines is pulled up, and the condition reaches the scan.
+-- NEGATIVE: `MATERIALIZED`.
+create view v_idx_cte_materialized as
+  with q as materialized (select id from idx_lab)
+  select q.id from q;
+-- NEGATIVE: a default `WITH` query referenced twice is materialized.
+create view v_idx_cte_twice as
+  with q as (select id from idx_lab)
+  select a.id from q a join q b on b.id = a.id;
+-- NEGATIVE: a default `WITH` query referenced once is materialized while its body calls a
+-- volatile function.
+create view v_idx_cte_volatile as
+  with q as (select id from idx_lab where random() >= 0)
+  select q.id from q;
+-- POSITIVE: a default `WITH` query referenced once is inlined.
+create view v_idx_cte_inlined as
+  with q as (select id from idx_lab)
+  select q.id from q;
+-- POSITIVE: `NOT MATERIALIZED` is inlined however often it is referenced.
+create view v_idx_cte_not_materialized as
+  with q as not materialized (select id from idx_lab)
+  select a.id from q a join q b on b.id = a.id;
 
 -- NEGATIVE: the referencing columns of a composite key have two single-column indexes,
 -- not one index of both, so the backward relation stays closed even though each column
