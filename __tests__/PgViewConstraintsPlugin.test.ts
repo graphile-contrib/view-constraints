@@ -2790,6 +2790,56 @@ const CASES: Case[] = [
     indexBacked: { id: 'condition-stops-above-the-scan' }
   },
   {
+    view: 'v_idx_cte_materialized',
+    about:
+      'a MATERIALIZED WITH query keeps a condition as its CTE Scan’s Filter: none ' +
+      'reaches the scan below',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_cte_twice',
+    about: 'a default WITH query referenced twice is materialized, and takes no condition either',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_cte_volatile',
+    about:
+      'a default WITH query referenced once is materialized while its body calls a volatile ' +
+      'function, which the stored tree cannot say: the column is refused, never reported ' +
+      'index-backed',
+    origins: ['id=—'],
+    notNull: [],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'through-a-materialized-with' }
+  },
+  {
+    view: 'v_idx_cte_inlined',
+    about: 'a default WITH query referenced once is inlined, and the condition reaches the scan',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: 'id',
+    indexBacked: { id: true }
+  },
+  {
+    view: 'v_idx_cte_not_materialized',
+    about: 'NOT MATERIALIZED is inlined however often it is referenced',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: 'id',
+    indexBacked: { id: true }
+  },
+  {
     view: 'v_idx_composite_two_single',
     about:
       'each referencing column has its own index, but no one index covers both, so the ' +

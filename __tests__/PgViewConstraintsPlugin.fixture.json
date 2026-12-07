@@ -1866,7 +1866,7 @@
           "notNull": true
         },
         "cur_code": {
-          "typeId": 320728827,
+          "typeId": 16456,
           "typeMod": -1,
           "notNull": true
         }
@@ -2456,7 +2456,7 @@
           "notNull": false
         },
         "mystery_id": {
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1,
           "notNull": false
         }
@@ -5014,6 +5014,86 @@
           "notNull": false
         },
         "b": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_cte_inlined",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_cte_materialized",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_cte_twice",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
+          "typeId": 20,
+          "typeMod": -1,
+          "notNull": false
+        }
+      }
+    },
+    {
+      "schema": "lab",
+      "relation": "v_idx_cte_volatile",
+      "relkind": "v",
+      "foreignKeys": [],
+      "uniqueKeys": [],
+      "partialIndexes": [],
+      "indexes": [],
+      "columns": {
+        "id": {
           "typeId": 20,
           "typeMod": -1,
           "notNull": false
@@ -7947,7 +8027,7 @@
   "coercions": {
     "binary": ["1043>25", "25>1043"],
     "domainBase": {
-      "320728827": 25
+      "16456": 25
     }
   },
   "strictEquality": true,
@@ -9009,6 +9089,36 @@
       "schema": "lab",
       "name": "v_idx_composite_two_single",
       "columns": ["a", "b"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_cte_inlined",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_cte_materialized",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_cte_not_materialized",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_cte_twice",
+      "columns": ["id"],
+      "sources": []
+    },
+    {
+      "schema": "lab",
+      "name": "v_idx_cte_volatile",
+      "columns": ["id"],
       "sources": []
     },
     {
@@ -11742,7 +11852,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -21807,6 +21917,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -35065,7 +35527,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -45130,6 +45592,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "serial",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -58587,7 +59401,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -69661,6 +70475,386 @@
             "Relation Name": "idx_composite_ref",
             "Alias": "idx_composite_ref",
             "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Gather",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Gather",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Outer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Gather",
+        "Output": ["idx_lab.id"],
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "Outer"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Gather",
+            "Output": ["idx_lab.id"],
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Output": ["idx_lab.id"],
+                "Schema": "lab",
+                "Relation Name": "idx_lab",
+                "Alias": "idx_lab",
+                "Parent Relationship": "Outer"
+              }
+            ]
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "parallel-forced",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
           }
         ]
       }
@@ -83935,7 +85129,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -94132,6 +95326,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "no-hashagg",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -107591,7 +109137,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -117500,6 +119046,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "no-sort",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -130757,7 +132655,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -140974,6 +142872,393 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Bitmap Heap Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Index Scan",
+            "Parent Relationship": "Outer",
+            "Index Name": "idx_lab_include_idx"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Parent Relationship": "Outer",
+                "Index Name": "idx_lab_include_idx"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Bitmap Heap Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Index Scan",
+            "Parent Relationship": "Outer",
+            "Index Name": "idx_lab_include_idx"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Parent Relationship": "Outer",
+                "Index Name": "idx_lab_include_idx"
+              }
+            ]
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "no-seqscan",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Bitmap Heap Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)",
+            "Plans": [
+              {
+                "Node Type": "Bitmap Index Scan",
+                "Parent Relationship": "Outer",
+                "Index Name": "idx_lab_include_idx"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -154591,7 +156876,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -164328,6 +166613,351 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Nested Loop",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Join Filter": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["b.id"],
+            "Alias": "b",
+            "Parent Relationship": "Inner",
+            "CTE Name": "q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -177432,7 +180062,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -187503,6 +190133,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -200768,7 +203750,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -210809,6 +213791,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(b.id = a.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["b.id"],
+            "Alias": "b",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["a.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["a.id"],
+                "Alias": "a",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "genetic-join-order",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {
@@ -224063,7 +227397,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -233828,6 +237162,351 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Nested Loop",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Join Filter": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["b.id"],
+            "Alias": "b",
+            "Parent Relationship": "Inner",
+            "CTE Name": "q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "production/default",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_distinct_on",
       "relkind": "v",
       "regime": "production/default",
@@ -241897,7 +245576,7 @@
         "Node Type": "Nested Loop",
         "Output": ["t.id", "t.bank_id"],
         "Join Type": "Inner",
-        "Join Filter": "(t.bank_id = b.id)",
+        "Join Filter": "(b.id = t.bank_id)",
         "Plans": [
           {
             "Node Type": "Seq Scan",
@@ -246815,7 +250494,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -256496,6 +260175,351 @@
     },
     {
       "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Nested Loop",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Join Filter": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["b.id"],
+            "Alias": "b",
+            "Parent Relationship": "Inner",
+            "CTE Name": "q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "production/nestloop-only",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
       "view": "v_idx_distinct_on",
       "relkind": "v",
       "regime": "production/nestloop-only",
@@ -264562,7 +268586,7 @@
         "Node Type": "Nested Loop",
         "Output": ["t.id", "t.bank_id"],
         "Join Type": "Inner",
-        "Join Filter": "(t.bank_id = b.id)",
+        "Join Filter": "(b.id = t.bank_id)",
         "Plans": [
           {
             "Node Type": "Seq Scan",
@@ -269487,7 +273511,7 @@
         },
         {
           "name": "mystery_id",
-          "typeId": 320729807,
+          "typeId": 17436,
           "typeMod": -1
         }
       ],
@@ -279392,6 +283416,358 @@
         "Schema": "lab",
         "Relation Name": "idx_composite_ref",
         "Alias": "idx_composite_ref"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_inlined",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_inlined"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_materialized",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_not_materialized",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_not_materialized"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Seq Scan",
+        "Output": ["idx_lab.id"],
+        "Schema": "lab",
+        "Relation Name": "idx_lab",
+        "Alias": "idx_lab"
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_twice",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": true
+      },
+      "cteRefCount": {
+        "q": 2
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["a", "b", "idx_lab", "unnamed_join", "v_idx_cte_twice"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "Hash Join",
+        "Output": ["a.id"],
+        "Join Type": "Inner",
+        "Hash Cond": "(a.id = b.id)",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q"
+          },
+          {
+            "Node Type": "CTE Scan",
+            "Output": ["a.id"],
+            "Alias": "a",
+            "Parent Relationship": "Outer",
+            "CTE Name": "q"
+          },
+          {
+            "Node Type": "Hash",
+            "Output": ["b.id"],
+            "Parent Relationship": "Inner",
+            "Plans": [
+              {
+                "Node Type": "CTE Scan",
+                "Output": ["b.id"],
+                "Alias": "b",
+                "Parent Relationship": "Outer",
+                "CTE Name": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "schema": "lab",
+      "view": "v_idx_cte_volatile",
+      "relkind": "v",
+      "regime": "production/no-nestloop",
+      "columns": [
+        {
+          "name": "id",
+          "typeId": 20,
+          "typeMod": -1
+        }
+      ],
+      "treeOk": true,
+      "cteColumns": {
+        "q": ["id"]
+      },
+      "cteOrigins": {
+        "q": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id"
+          }
+        ]
+      },
+      "cteAmbiguous": [],
+      "cteMaterialized": {
+        "q": false
+      },
+      "cteRefCount": {
+        "q": 1
+      },
+      "treeColumns": {
+        "0": [
+          {
+            "schema": "lab",
+            "relation": "idx_lab",
+            "column": "id",
+            "relkind": "r",
+            "throughView": false
+          }
+        ]
+      },
+      "optionallyFlattenedColumns": [],
+      "neverNullColumns": [],
+      "fencedSubqueries": {},
+      "namesSpelledOnce": {
+        "scans": ["idx_lab", "q", "v_idx_cte_volatile"],
+        "withQueries": ["q"]
+      },
+      "fencedColumns": [],
+      "viewAliases": {},
+      "plan": {
+        "Node Type": "CTE Scan",
+        "Output": ["q.id"],
+        "Alias": "q",
+        "CTE Name": "q",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Output": ["idx_lab.id"],
+            "Schema": "lab",
+            "Relation Name": "idx_lab",
+            "Alias": "idx_lab",
+            "Parent Relationship": "InitPlan",
+            "Subplan Name": "CTE q",
+            "Filter": "(random() >= '0'::double precision)"
+          }
+        ]
       }
     },
     {

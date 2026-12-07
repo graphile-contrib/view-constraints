@@ -1674,11 +1674,10 @@ class OriginReader {
   /**
    * Every `alias.column` reference whose path from the plan's output to its scan
    * crosses a node a condition on the column cannot be pushed through: a `WindowAgg`, a
-   * `Limit`, a `ProjectSet`, a `Sample Scan`, or a grouping the column is not grouped
-   * by. The path is followed through the nodes that only carry the value — a join into
-   * the input the value comes from, a `Subquery Scan` through the view it is pinned to, a
-   * `CTE Scan` into the subplan proved to be its query — so a blocker in another branch
-   * of the plan does not count.
+   * `Limit`, a `ProjectSet`, a `Sample Scan`, a `CTE Scan` (a materialized `WITH` query
+   * keeps every condition as its own `Filter`), or a grouping the column is not grouped by. The path is followed through the nodes that only carry the value — a join
+   * into the input the value comes from, a `Subquery Scan` through the view it is pinned
+   * to — so a blocker in another branch of the plan does not count.
    *
    * A `DISTINCT ON` is not read here: the plan prints the `Unique` but not its key, so
    * the view's stored tree is the plan-independent source (`view-tree.ts`, `distinctOn`),
@@ -1776,23 +1775,10 @@ class OriginReader {
         return
       }
       if (type === CTE_SCAN) {
-        const alias = node.Alias
-        const cte = alias === undefined ? undefined : this.cteOfAlias.get(alias)
-        const columns = cte === undefined ? undefined : this.catalog.cteColumns.get(cte)
-        const subplan = cte === undefined ? null : this.usableSubplan(cte)
-        if (alias === undefined || columns === undefined || !subplan) {
-          for (const entry of entries) mark(entry, branchLocal, node)
-          return
-        }
-        const translated: string[] = []
-        for (const entry of entries) {
-          const reference = parseReference(entry)
-          if (reference?.alias !== alias) continue
-          const position = columns.indexOf(reference.column)
-          if (position < 0) continue
-          translated.push(subplan.Output?.[position] ?? '')
-        }
-        if (translated.length > 0) pass(subplan, translated, branchLocal)
+        // A `CTE Scan` is printed only for a `WITH` query PostgreSQL materializes, and it keeps
+        // every condition as its own `Filter`, above the rows the query produced: nothing is
+        // pushed into the subplan below, so the scan blocks like a `Limit`.
+        for (const entry of entries) mark(entry, branchLocal, node)
         return
       }
       if (SET_OPERATION_NODE_TYPES.has(type)) {
