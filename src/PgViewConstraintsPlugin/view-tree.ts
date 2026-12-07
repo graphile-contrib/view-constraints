@@ -616,6 +616,65 @@ export interface ViewTree {
 }
 
 /**
+ * Counts what one dumped tree adds to a plan into `names` (`PlanNames`): every range-table
+ * entry's name, every `WITH` query's name, each relation an entry reads and each function a
+ * `FROM` calls, at every level of the tree.
+ */
+function countPlanNames(root: Dumped, names: PlanNames): void {
+  walkDumped(root, (node) => {
+    for (const cte of nodesOf(node.fields.get('cteList'))) {
+      if (cte.kind !== 'node') continue
+      const name = textOf(cte.fields.get('ctename'))
+      if (name !== null) names.withQueries.set(name, (names.withQueries.get(name) ?? 0) + 1)
+    }
+    if (node.type !== 'RANGETBLENTRY') return
+    const name = planName(node)
+    if (name !== null) names.scans.set(name, (names.scans.get(name) ?? 0) + 1)
+    const kind = textOf(node.fields.get('rtekind'))
+    if (kind === '0') {
+      const relid = numberOf(node.fields.get('relid'))
+      if (relid !== null && relid !== 0) names.relations.push(relid)
+    }
+    if (kind === '3') {
+      for (const call of nodesOf(node.fields.get('functions'))) {
+        const expr = call.kind === 'node' ? call.fields.get('funcexpr') : undefined
+        const funcid =
+          expr?.kind === 'node' && expr.type === 'FUNCEXPR'
+            ? numberOf(expr.fields.get('funcid'))
+            : null
+        if (funcid === null) names.functionsInFrom = null
+        else names.functionsInFrom?.push(funcid)
+      }
+    }
+  })
+}
+
+/**
+ * What a stored expression that is not a view's query — a row-level security policy's
+ * `USING` or `WITH CHECK` (`pg_policy.polqual`, `polwithcheck`) — adds to a plan that expands
+ * it (`PlanNames`): the planner adds a policy's expression to the scans of its relation the
+ * policy applies to, its sublinks' queries with it. Read closed by default, as a view's tree
+ * is: `null` where the dump does not parse or a node it reads lacks a field it needs.
+ */
+export function readPlanNames(dump: string): PlanNames | null {
+  const parsed = new DumpReader(dump).parse()
+  if (!parsed.ok || parsed.value === null) return null
+  let known = true
+  walkDumped(parsed.value, (node) => {
+    if (known && !hasRequiredFields(node)) known = false
+  })
+  if (!known) return null
+  const names: PlanNames = {
+    scans: new Map(),
+    withQueries: new Map(),
+    relations: [],
+    functionsInFrom: []
+  }
+  countPlanNames(parsed.value, names)
+  return names
+}
+
+/**
  * Reads a view's whole stored tree. A tree the walk cannot fully place is `ok: false`
  * with every map empty — the caller refuses rather than reading a partial answer.
  */
@@ -766,34 +825,8 @@ export function readViewTree(action: string): ViewTree {
   // The names this tree adds to a plan (`PlanNames`). A fence is recorded only where no other
   // entry of the view's own tree carries its name; whether the name is spelled once in the
   // whole plan is answered over every tree the plan expands (`collect.ts`).
-  const names = tree.planNames
-  walkDumped(root, (node) => {
-    for (const cte of nodesOf(node.fields.get('cteList'))) {
-      if (cte.kind !== 'node') continue
-      const name = textOf(cte.fields.get('ctename'))
-      if (name !== null) names.withQueries.set(name, (names.withQueries.get(name) ?? 0) + 1)
-    }
-    if (node.type !== 'RANGETBLENTRY') return
-    const name = planName(node)
-    if (name !== null) names.scans.set(name, (names.scans.get(name) ?? 0) + 1)
-    const kind = textOf(node.fields.get('rtekind'))
-    if (kind === '0') {
-      const relid = numberOf(node.fields.get('relid'))
-      if (relid !== null && relid !== 0) names.relations.push(relid)
-    }
-    if (kind === '3') {
-      for (const call of nodesOf(node.fields.get('functions'))) {
-        const expr = call.kind === 'node' ? call.fields.get('funcexpr') : undefined
-        const funcid =
-          expr?.kind === 'node' && expr.type === 'FUNCEXPR'
-            ? numberOf(expr.fields.get('funcid'))
-            : null
-        if (funcid === null) names.functionsInFrom = null
-        else names.functionsInFrom?.push(funcid)
-      }
-    }
-  })
-  const entryNames = names.scans
+  countPlanNames(root, tree.planNames)
+  const entryNames = tree.planNames.scans
   /** The subquery levels that are row-preserving fences, whatever their names. */
   const fenceLevels = new Set<string>()
   for (const [entry, key] of subqueryKeys) {

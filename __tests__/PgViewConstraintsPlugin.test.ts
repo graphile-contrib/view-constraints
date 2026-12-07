@@ -4131,6 +4131,7 @@ test('the stored rewrite tree is read only on a major the format is checked agai
     const query: RunQuery = async <Row>(text: string) => {
       issued.push(text)
       if (text.includes('server_version_num')) return [{ version }] as Row[]
+      if (text.includes('FROM pg_policy')) return [] as Row[]
       return [{ schema: 'lab', view: 'v', action: '({QUERY :targetList <> :cteList <>})' }] as Row[]
     }
     return { issued, read: readViewTrees(query, ['lab']) }
@@ -4636,14 +4637,14 @@ test('a name is an identity only where the plan it is printed in spells it once'
     ['lab.v', names({ q: 1, w: 2, t_1: 1, f: 1 }, [1, 1], { live: 1 })],
     ['lab.w', names({ t: 1, inner: 1 }, [2], { own: 1 })]
   ])
-  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', trees, index)), {
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', trees, index, new Map())), {
     // `w`, `t` and `inner` stand twice (two references to `w`), `t_1` could be the second
     // `t`, and `v` is the statement's own entry over the view.
     scans: ['f', 'q', 'v'],
     withQueries: ['live']
   })
   // A materialized view's defining query is planned as it stands, with no entry above it.
-  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.w', null, trees, index)), {
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.w', null, trees, index, new Map())), {
     scans: ['inner', 't'],
     withQueries: ['own']
   })
@@ -4651,11 +4652,23 @@ test('a name is an identity only where the plan it is printed in spells it once'
   // inlined, a tree on the way was not read, a relation is not in the index.
   const none = { scans: [], withQueries: [] }
   const inlining = new Map([...trees, ['lab.w', names({ t: 1 }, [2], {}, true)]])
-  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', inlining, index)), none)
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', inlining, index, new Map())), none)
   const unread = new Map([...trees, ['lab.w', { ...names({}), ok: false }]])
-  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unread, index)), none)
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unread, index, new Map())), none)
+  // A relation's row-level security policies stand in the plan wherever it is read: a
+  // policy whose subquery is called `q`, on `tx` (read by `w`, twice), takes `q` and `f`
+  // away; a policy that was not read proves nothing at all.
+  const policy = names({ q: 1, f: 1 }).planNames
+  assert.deepEqual(
+    sorted(namesSpelledOnceInPlan('lab.v', 'v', trees, index, new Map([[2, [policy]]]))),
+    { scans: ['v'], withQueries: ['live'] }
+  )
+  assert.deepEqual(
+    sorted(namesSpelledOnceInPlan('lab.v', 'v', trees, index, new Map([[2, null]]))),
+    none
+  )
   const unknown = new Map([['lab.v', names({ q: 1 }, [99])]])
-  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unknown, index)), none)
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unknown, index, new Map())), none)
 })
 
 test('a CTE Scan is read only where the stored tree names the query’s columns and its subplan is proved', () => {

@@ -257,7 +257,8 @@ for (const state of STATISTICS_STATES) {
             `${view.schema}.${view.view}`,
             outerNameOf(view),
             viewTrees,
-            relationOids
+            relationOids,
+            treeRead.policies
           )
           return { scans: [...names.scans].sort(), withQueries: [...names.withQueries].sort() }
         })(),

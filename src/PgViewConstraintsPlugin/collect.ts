@@ -20,8 +20,8 @@ import type {
 import { readPlanOrigins } from './plan-origins.ts'
 import type { ExplainPlanNode, ViewShape } from './plan-origins.ts'
 import type { FencedSubqueryColumns, NamesSpelledOnce, PlanCatalog } from './plan-origins.ts'
-import { readViewTree } from './view-tree.ts'
-import type { FencedSubquery, TreeOrigin } from './view-tree.ts'
+import { readPlanNames, readViewTree } from './view-tree.ts'
+import type { FencedSubquery, PlanNames, TreeOrigin } from './view-tree.ts'
 
 /** The one thing this module needs of a connection: run SQL, get rows. */
 export type RunQuery = <Row>(text: string, values?: unknown[]) => Promise<readonly Row[]>
@@ -628,18 +628,20 @@ async function readSqlFunctions(query: RunQuery, oids: number[]): Promise<Set<nu
   return new Set(rows.map((row) => Number(row.oid)))
 }
 
-// How many view expansions one plan's count may walk before it gives up: a bound on work,
-// not on what is true — a plan past it proves no name, and nothing is crossed by name.
+// How many trees one plan's count may walk before it gives up: a bound on work, not on what
+// is true — a plan past it proves no name, and nothing is crossed by name.
 const PLAN_EXPANSION_LIMIT = 1000
 
 /**
  * The names the plan of one view spells exactly once (`NamesSpelledOnce`). The plan is the
- * sum of the trees the planner expands: the analysed view's own, and — once per range-table
- * entry that reads one — every plain view it reads, transitively. A plain view is planned as
+ * sum of the trees the planner expands: the analysed view's own; once per range-table entry
+ * that reads one, every plain view it reads; and once per entry that reads any other
+ * relation, every row-level security policy of that relation (`policies`) — transitively, a
+ * policy's sublinks reading views and relations of their own. A plain view is planned as
  * `SELECT … FROM <schema>.<view>`, whose own entry is spelled by the view's name
  * (`outerName`); a materialized view's defining query has no such entry. Where the sum cannot
- * be counted — a tree on the way was not read, a relation is not in the index, a function in
- * a `FROM` may be inlined — no name is proved.
+ * be counted — a tree on the way or a policy was not read, a relation is not in the index, a
+ * function in a `FROM` may be inlined — no name is proved.
  *
  * `EXPLAIN` prints each entry under a name of its own, adding `_<n>` to a name an earlier
  * entry already took, so a name is spelled once only where one entry carries it and no
@@ -649,7 +651,8 @@ export function namesSpelledOnceInPlan(
   viewKey: string,
   outerName: string | null,
   trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'planNames'>>,
-  index: RelationOidIndex
+  index: RelationOidIndex,
+  policies: PolicyNames
 ): NamesSpelledOnce {
   const scans = new Map<string, number>()
   const withQueries = new Map<string, number>()
@@ -657,20 +660,29 @@ export function namesSpelledOnceInPlan(
     counts.set(name, (counts.get(name) ?? 0) + count)
   }
   if (outerName !== null) add(scans, outerName, 1)
-  const pending = [viewKey]
+  const viewNames = (key: string): ViewPlanNames | null => {
+    const facts = trees.get(key)
+    return facts?.ok === true ? facts.planNames : null
+  }
+  const pending: (ViewPlanNames | null)[] = [viewNames(viewKey)]
   let expanded = 0
   while (pending.length > 0) {
-    const key = pending.pop()
-    const facts = key === undefined ? undefined : trees.get(key)
-    if (facts?.ok !== true || facts.planNames.inlinesFunction) return NO_NAMES_SPELLED_ONCE
+    const names = pending.pop()
+    if (names === undefined || names === null || names.inlinesFunction) return NO_NAMES_SPELLED_ONCE
     expanded += 1
     if (expanded > PLAN_EXPANSION_LIMIT) return NO_NAMES_SPELLED_ONCE
-    for (const [name, count] of facts.planNames.scans) add(scans, name, count)
-    for (const [name, count] of facts.planNames.withQueries) add(withQueries, name, count)
-    for (const relid of facts.planNames.relations) {
+    for (const [name, count] of names.scans) add(scans, name, count)
+    for (const [name, count] of names.withQueries) add(withQueries, name, count)
+    for (const relid of names.relations) {
       const relation = index.get(relid)
       if (relation === undefined) return NO_NAMES_SPELLED_ONCE
-      if (relation.relkind === 'v') pending.push(`${relation.schema}.${relation.relation}`)
+      if (relation.relkind === 'v') {
+        pending.push(viewNames(`${relation.schema}.${relation.relation}`))
+        continue
+      }
+      const ofRelation = policies.get(relid)
+      if (ofRelation === null) return NO_NAMES_SPELLED_ONCE
+      pending.push(...(ofRelation ?? []))
     }
   }
   const once = (counts: ReadonlyMap<string, number>): Set<string> =>
@@ -868,13 +880,45 @@ export interface ViewTreeRead {
   /** Whether this server's major is one the stored format is read against. */
   supported: boolean
   trees: Map<string, ViewTreeFacts>
+  /**
+   * The names each relation's row-level security policies add to a plan that reads it
+   * (`POLICY_QUERY`, `readPlanNames`), by relation oid; `null` for a relation one of whose policies' trees
+   * was not read.
+   */
+  policies: PolicyNames
+}
+
+/** Each relation's policies' names, by relation oid; `null` where a policy was not read. */
+export type PolicyNames = ReadonlyMap<number, readonly ViewPlanNames[] | null>
+
+// Every row-level security policy's expressions. A plan applies a relation's policies to its
+// scans by the role it runs as and the command; every policy is read, whatever its role and
+// command, so the names counted are never fewer than a plan of any role can print.
+const POLICY_QUERY = `
+  SELECT policy.polrelid::text     AS relid,
+         policy.polqual::text      AS qual,
+         policy.polwithcheck::text AS with_check
+  FROM pg_policy policy`
+
+/** What `ViewPlanNames` says of a raw count, its `FROM` functions resolved against `sqlFunctions`. */
+function resolvedPlanNames(names: PlanNames, sqlFunctions: ReadonlySet<number>): ViewPlanNames {
+  return {
+    scans: names.scans,
+    withQueries: names.withQueries,
+    relations: names.relations,
+    inlinesFunction:
+      names.functionsInFrom === null ||
+      names.functionsInFrom.some((funcid) => sqlFunctions.has(funcid))
+  }
 }
 
 /** Each view's CTE column map and column origins, by `schema.view`. */
 export async function readViewTrees(query: RunQuery, schemas: string[]): Promise<ViewTreeRead> {
   const [version] = await query<{ version: number }>(SERVER_VERSION_QUERY)
   const major = Math.floor((version?.version ?? 0) / 10000)
-  if (!SUPPORTED_TREE_MAJORS.includes(major)) return { supported: false, trees: new Map() }
+  if (!SUPPORTED_TREE_MAJORS.includes(major)) {
+    return { supported: false, trees: new Map(), policies: new Map() }
+  }
   const rows = await query<{ schema: string; view: string; action: string | null }>(
     VIEW_ACTION_QUERY,
     [schemas]
@@ -882,10 +926,32 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
   const read = rows.flatMap((row) =>
     row.action === null ? [] : [{ row, tree: readViewTree(row.action) }]
   )
-  const sqlFunctions = await readSqlFunctions(
-    query,
-    read.flatMap(({ tree }) => tree.planNames.functionsInFrom ?? [])
+  const policyRows = await query<{ relid: string; qual: string | null; with_check: string | null }>(
+    POLICY_QUERY
   )
+  const policyRead = policyRows.map((row) => ({
+    relid: Number(row.relid),
+    names: [row.qual, row.with_check].flatMap((dump) =>
+      dump === null ? [] : [readPlanNames(dump)]
+    )
+  }))
+  const sqlFunctions = await readSqlFunctions(query, [
+    ...read.flatMap(({ tree }) => tree.planNames.functionsInFrom ?? []),
+    ...policyRead.flatMap(({ names }) => names.flatMap((name) => name?.functionsInFrom ?? []))
+  ])
+  const policies = new Map<number, ViewPlanNames[] | null>()
+  for (const { relid, names } of policyRead) {
+    const seen = policies.get(relid)
+    if (seen === null) continue
+    if (names.some((name) => name === null)) {
+      policies.set(relid, null)
+      continue
+    }
+    const resolved = names.flatMap((name) =>
+      name === null ? [] : [resolvedPlanNames(name, sqlFunctions)]
+    )
+    policies.set(relid, [...(seen ?? []), ...resolved])
+  }
   const trees = new Map<string, ViewTreeFacts>()
   for (const { row, tree } of read) {
     trees.set(`${row.schema}.${row.view}`, {
@@ -897,14 +963,7 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
       optionallyFlattenedColumns: tree.optionallyFlattenedColumns,
       fencedSubqueries: tree.fencedSubqueries,
       fencedColumns: tree.fencedColumns,
-      planNames: {
-        scans: tree.planNames.scans,
-        withQueries: tree.planNames.withQueries,
-        relations: tree.planNames.relations,
-        inlinesFunction:
-          tree.planNames.functionsInFrom === null ||
-          tree.planNames.functionsInFrom.some((funcid) => sqlFunctions.has(funcid))
-      },
+      planNames: resolvedPlanNames(tree.planNames, sqlFunctions),
       neverNullColumns: tree.neverNullColumns,
       relationAliases: tree.relationAliases,
       cteMaterialized: tree.cteMaterialized,
@@ -912,7 +971,7 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
       distinctOn: tree.distinctOn
     })
   }
-  return { supported: true, trees }
+  return { supported: true, trees, policies }
 }
 
 /**
@@ -1161,6 +1220,8 @@ export interface SurfaceCatalog {
   shadowedNames: Set<string>
   treeSupported: boolean
   viewTrees: ViewTreeRead['trees']
+  /** Each relation's row-level security policies' names (`ViewTreeRead['policies']`). */
+  policies: PolicyNames
   relationOids: RelationOidIndex
   views: readonly ViewRow[]
   tables: readonly { schema: string; table: string }[]
@@ -1177,10 +1238,11 @@ export async function readSurfaceCatalog(
   const coercions = await readTypeCoercions(query)
   const viewSources = await readViewSources(query)
   const shadowedNames = await readShadowedNames(query)
-  const { supported: treeSupported, trees: viewTrees } = await readViewTrees(
-    query,
-    treeSchemasOf(schemas, viewSources)
-  )
+  const {
+    supported: treeSupported,
+    trees: viewTrees,
+    policies
+  } = await readViewTrees(query, treeSchemasOf(schemas, viewSources))
   const relationOids = await readRelationOids(query)
   const views = await readViews(query, schemas)
   const tables = await readTables(query, schemas)
@@ -1193,6 +1255,7 @@ export async function readSurfaceCatalog(
     shadowedNames,
     treeSupported,
     viewTrees,
+    policies,
     relationOids,
     views,
     tables
@@ -1233,6 +1296,7 @@ export async function collectViewConstraints(
     shadowedNames,
     treeSupported,
     viewTrees,
+    policies,
     relationOids,
     views,
     tables: tableRows
@@ -1304,7 +1368,8 @@ export async function collectViewConstraints(
             `${view.schema}.${view.view}`,
             outerNameOf(view),
             viewTrees,
-            relationOids
+            relationOids,
+            policies
           )
         ),
         deriveIndexesRead

@@ -337,12 +337,15 @@ may be.
 A kept fence's `Subquery Scan` and a `WITH` query's `CTE Scan` are pinned to the view's own
 query by a name and nothing else, and a name is an identity only where the plan **spells it
 once**. A plan is the sum of the stored trees the planner expands into it: the view's own,
-the tree of every plain view it reads — transitively, and once per reference — and, above a
-plain view, the statement's own entry `SELECT … FROM <view>`. A scan's name is counted over
+the tree of every plain view it reads, the row-level security policies of every other
+relation it reads (`pg_policy.polqual` and `polwithcheck` — every policy, whatever its role
+and command, so the count is never below what the plan of any role can print) — each
+transitively, and once per reference — and, above a plain view, the statement's own entry
+`SELECT … FROM <view>`. A scan's name is counted over
 every range-table entry of that sum, and a `WITH` query's over every `WITH` query of it;
 `EXPLAIN` prints a second entry of a name with a `_<n>` suffix, so a name another entry's
-could be printed as is not spelled once either. Where the sum cannot be counted — a tree on
-the way was not read, a relation the reader does not know, a SQL function in a `FROM` that
+could be printed as is not spelled once either. Where the sum cannot be counted — a tree or
+a policy on the way was not read, a relation the reader does not know, a SQL function in a `FROM` that
 PostgreSQL may inline, whose body's names then stand in the plan too — no name is spelled
 once, and nothing is crossed by name. A scalar SQL function is inlined only where its body
 reads no table, so it brings no name. The same name in a view the analysed view reads is
