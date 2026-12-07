@@ -167,11 +167,15 @@ the view's stored tree — and nothing a row filter does changes that value: a j
 `UNION ALL` is led where every branch authorises the same target, a `GROUP BY` key is the
 column it groups by, and a column read from a grouping `WITH` query or subquery the plan may
 print either way (see "Non-nullness") is traced by the stored tree through every plain view
-on the way to the base table, each view by its own tree. The trace takes only a bare column
-reference: an expression, an aggregate, a set operation's column, and an outer join's merged
-`USING` column — a `COALESCE` of both sides, either of which may hold a value the target does
-not — end it with nothing, and the column's own refusal (`not-a-column-reference`, …) names
-that. The nulled side of an outer join passes, because a foreign key allows `NULL`.
+on the way to the base table, each view by its own tree. A set operation's column — a
+`UNION`, `UNION ALL`, `INTERSECT` or `EXCEPT`, a recursive `WITH` query's two terms, at the
+view's top, in a subquery, a `WITH` query or a view on the way — is traced into every branch
+at the same position, and led by the same rule as the plan's union: only to a target every
+branch authorises. The trace takes only a bare column reference: an expression, an aggregate,
+and an outer join's merged `USING` column — a `COALESCE` of both sides, either of which may
+hold a value the target does not — end it with nothing, in any branch for the whole column,
+and the column's own refusal (`not-a-column-reference`, …) names that. The nulled side of an
+outer join passes, because a foreign key allows `NULL`.
 
 A column that reaches a relation and is still led to no key of it says why in
 `ViewDerivation.relationRefusals` (`RELATION_REFUSALS`), in the view's notes, and in the
@@ -310,6 +314,17 @@ a bare projection — is pulled up
 wherever it stands, and its columns are read as usual, and so are a set operation's, whose
 pull-up is a rule of its own rather than a matter of cost.
 
+A set operation's column is traced into **every** branch. The stored tree spells a set
+operation's select list as columns of its leftmost branch alone, while each column's value is
+the entry at the same position of every branch (`:setOperations`); the reader follows each
+column to that entry in each branch and on through the branch's own range table, as it does
+for the view's own select list. A column one branch reads through a query a plan may print
+two ways is refused, and one a branch reads through a row-preserving fence (below) is not
+index-backed, whichever branch it is; a branch whose own query groups, de-duplicates, limits
+or is a fence stands over every column it returns. A refused column keeps its relation as a
+single query's does: the tree traces it to the base column of each branch, and a relation is
+led where every branch authorises the same target (see "Why a relation is not derived").
+
 A `FROM (SELECT …)` subquery that would be simple but for an `OFFSET` of the literal `0`, with
 no `LIMIT` and no set operation, is a **row-preserving fence**, and its columns are read as
 the same subquery's without the `OFFSET 0`: PostgreSQL never pulls a query with an `OFFSET`
@@ -430,7 +445,9 @@ is a named refusal on the columns that reach it, never a guess. A recursive `WIT
 is refused this way and no wider: a column read through it is
 `unreadable-set-operation`, and the relations beside it keep their columns and their key,
 so a lateral query over a recursion that aggregates over no group answers one row per
-row of the relation it stands beside.
+row of the relation it stands beside. The plan's refusal is of the plan's reading: the
+column's relation is still led from the stored tree, through both terms of the recursion
+(see "Why a relation is not derived").
 
 ## Index-backed columns
 
@@ -461,7 +478,9 @@ A view column is index-backed when all of these hold:
    and, where the scan over it is trivial, the scan too. A `Group`/`Aggregate` passes
    when the column is in its group key. Only the path counts: a blocker in another branch
    of the plan does not affect the column.
-4. For a `UNION ALL`, the column is index-backed only where every branch is.
+4. For a set operation (`UNION`, `UNION ALL`), the column is index-backed only where every
+   branch is — each branch by rules 1–3, including a fence the plan drops in a branch other
+   than the leftmost.
 
 A column that fails names why in the report: `no-index-on-base-column`,
 `only-partial-index`, `condition-stops-above-the-scan`, or the step-1 refusal that left it

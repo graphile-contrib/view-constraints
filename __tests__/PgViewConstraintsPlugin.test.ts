@@ -117,7 +117,7 @@ interface Fixture {
     cteMaterialized: Record<string, boolean>
     /** How many times each `WITH` query is referenced in the view's own query. */
     cteRefCount: Record<string, number>
-    /** Each view column's traced base column, by position, from the stored tree. */
+    /** Each view column's traced base columns, one per set-operation branch, by position. */
     treeColumns: Record<
       string,
       {
@@ -126,7 +126,7 @@ interface Fixture {
         column: string
         relkind: string
         throughView: boolean
-      }
+      }[]
     >
     /** Columns the view reads from a `WITH` query it inlines, refused whatever the plan. */
     optionallyFlattenedColumns: number[]
@@ -1106,14 +1106,14 @@ const CASES: Case[] = [
     view: 'v_over_union_spelling_twice',
     about:
       'a grouping over that union prints both columns in the first branch spelling; its ' +
-      'group key is still the pair',
+      'group key is still the pair; the stored tree traces `first_id` into both branches of ' +
+      'the union view, `tx.id` in each, and `second_id`, `NULL` in one, nowhere',
     origins: ['first_id=—', 'second_id=—', 'n=—'],
     notNull: ['n'],
-    foreignKeys: [],
+    foreignKeys: ['(first_id) references lab.tx (id)'],
     primaryKey: null,
     unique: 'first_id,second_id',
     relationRefusals: {
-      first_id: 'through-an-unfollowed-view',
       second_id: 'through-an-unfollowed-view'
     }
   },
@@ -1150,10 +1150,11 @@ const CASES: Case[] = [
     view: 'v_recursive',
     about:
       'a recursive WITH reads its own output as one tagged stream: every column read ' +
-      'through it is refused, with no branch to read',
+      'through it is refused, with no branch to read; the stored tree traces each column ' +
+      'into both terms, both reading `tx`, so the relations stand',
     origins: ['id=—', 'bank_id=—'],
     notNull: [],
-    foreignKeys: [],
+    foreignKeys: ['(bank_id) references lab.bank (id)', '(id) references lab.tx (id)'],
     primaryKey: null
   },
   {
@@ -2373,10 +2374,12 @@ const CASES: Case[] = [
   },
   {
     view: 'v_cte_recursive',
-    about: 'a recursive `WITH` reads its own output as one tagged stream',
+    about:
+      'a recursive `WITH` reads its own output as one tagged stream; the stored tree traces ' +
+      '`id` into both terms, both `need.id`, so its relation stands',
     origins: ['id=—', 'nul=—'],
     notNull: [],
-    foreignKeys: [],
+    foreignKeys: ['(id) references lab.need (id)'],
     primaryKey: null
   },
   {
@@ -2619,6 +2622,95 @@ const CASES: Case[] = [
     primaryKey: null,
     indexBacked: { id: 'no-index-on-base-column' },
     relationRefusals: { id: 'union-branches-share-no-key' }
+  },
+  {
+    view: 'v_idx_union_branches_indexed',
+    about:
+      'every branch of a UNION reaches the index, the second through a subquery pulled ' +
+      'up into it',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: 'id',
+    indexBacked: { id: true }
+  },
+  {
+    view: 'v_idx_union_fence_branch',
+    about:
+      'the second branch of a UNION ALL reads the column through a fence the plan drops: ' +
+      'a branch other than the leftmost is read from the stored tree too',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_union_lateral_distinct',
+    about:
+      'the second branch of a UNION reads one column through a lateral DISTINCT … ' +
+      'OFFSET 0 a plan may print either way: that column is refused its non-nullness and ' +
+      'index backing but keeps its relation, which the stored tree traces in both branches ' +
+      'to the same key — and the column both branches read from the table stays backed',
+    origins: ['id=idx_lab.id', 'other_id=—'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)', '(other_id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: true, other_id: 'through-an-optionally-flattened-query' }
+  },
+  {
+    view: 'v_union_leftmost_branch_by_column',
+    about:
+      'the leftmost branch is read column by column, as a single query is: the ' +
+      'de-duplicating subquery it joins to is no level the column stands on',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: true }
+  },
+  {
+    view: 'v_idx_union_fence_third_branch',
+    about: 'a fence in the third branch of a UNION ALL is read too',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_union_in_from_fence',
+    about:
+      'a set operation inside a FROM subquery is traced into every branch: its second ' +
+      'branch reads the column through a fence',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_union_in_with_flattened',
+    about:
+      'a set operation inside an inlined WITH query is traced into every branch: its ' +
+      'second branch reads a de-duplicating subquery a plan may print either way, so the ' +
+      'column is refused, and keeps the relation the tree traces in both branches',
+    origins: ['id=—'],
+    notNull: [],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'through-an-optionally-flattened-query' }
+  },
+  {
+    view: 'v_union_flattened_branch_keeps_relation',
+    about:
+      'a union column refused for a branch a plan may print either way keeps its foreign ' +
+      'key, as a single query’s column does: the tree traces it in both branches, and ' +
+      'both authorise the same target',
+    origins: ['cur_code=—'],
+    notNull: [],
+    foreignKeys: ['(cur_code) references lab.currency (code)'],
+    primaryKey: null
   },
   {
     view: 'v_over_m_idx',
@@ -2969,11 +3061,12 @@ const CASES: Case[] = [
     view: 'v_fence_union',
     about:
       'OFFSET 0 over a set operation is no fence: the column is refused, and the union of ' +
-      'two tables leads no relation',
+      'two tables leads no relation: the stored tree traces both branches, which share no key',
     origins: ['id=—'],
     notNull: [],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   }
 ]
 
@@ -3168,7 +3261,10 @@ test('where the plan and the stored tree name different base columns, the column
     true,
     // The tree traces column 0 to a different base table than the plan did.
     new Map([
-      [0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
+      [
+        0,
+        [{ schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
+      ]
     ])
   )
   assert.equal(derived.columns[0], 'id')
@@ -3242,7 +3338,12 @@ test('a column read from an uncertain WITH query is refused in both plans Postgr
       coercions,
       true,
       // The tree traces the refused column to `tx.cur_code`, whatever the plan prints.
-      new Map([[0, { schema: 'lab', relation: 'tx', column: 'cur_code', relkind: 'r' }]]),
+      new Map([
+        [
+          0,
+          [{ schema: 'lab', relation: 'tx', column: 'cur_code', relkind: 'r', throughView: false }]
+        ]
+      ]),
       new Set([0])
     )
   const contract = (derived: ReturnType<typeof deriveOf>): unknown => ({
@@ -3368,24 +3469,24 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // fields it reads; the lab fixture is the real guard, a case per version, since a
   // major-version change to the format would leave the CTE lab views unread.
   const action =
-    '({QUERY :targetList ({TARGETENTRY :expr <> :resno 1 :resname id :resorigtbl 99 :resorigcol 3}' +
+    '({QUERY :setOperations <> :targetList ({TARGETENTRY :expr <> :resno 1 :resname id :resorigtbl 99 :resorigcol 3}' +
     ' {TARGETENTRY :expr <> :resno 2 :resname nm :resorigtbl 0 :resorigcol 0})' +
     ' :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a" "b")})})'
   const tree = readViewTree(action)
   assert.equal(tree.ok, true)
   assert.deepEqual(Object.fromEntries(tree.cteColumns), { live: ['a', 'b'] })
-  assert.deepEqual([...tree.treeOrigins.entries()], [[0, { tableId: 99, attnum: 3 }]])
+  assert.deepEqual([...tree.treeOrigins.entries()], [[0, [{ tableId: 99, attnum: 3 }]]])
   // A range-table alias resolves to the relation it stands for, wherever in the tree
   // the entry stands; an entry that is not a relation names none.
   assert.deepEqual(
     Object.fromEntries(
       readViewTree(
-        '({QUERY :cteList <> :targetList <> :rtable' +
+        '({QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
           ' ({RANGETBLENTRY :alias {ALIAS :aliasname bank_range :colnames <>}' +
           ' :eref {ALIAS :aliasname bank_range :colnames <>}' +
           ' :rtekind 0 :relid 42 :inFromCl true} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
           ' :rtekind 1 :eref {ALIAS :aliasname s :colnames <>}' +
-          ' :subquery {QUERY :cteList <> :targetList <>}})})'
+          ' :subquery {QUERY :setOperations <> :cteList <> :targetList <>}})})'
       ).relationAliases
     ),
     { bank_range: 42 }
@@ -3394,7 +3495,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(
     Object.fromEntries(
       readViewTree(
-        '({QUERY :targetList <> :cteList ({COMMONTABLEEXPR :ctename *S*\\ 1 :ctecolnames ("x")})})'
+        '({QUERY :setOperations <> :targetList <> :cteList ({COMMONTABLEEXPR :ctename *S*\\ 1 :ctecolnames ("x")})})'
       ).cteColumns
     ),
     { '*S* 1': ['x'] }
@@ -3402,9 +3503,9 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // A `WITH` name at two query levels is ambiguous: the plan spells both by it and
   // cannot say which a `CTE Scan` reads, so neither is taken.
   const shadowed = readViewTree(
-    '({QUERY :targetList <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")})' +
+    '({QUERY :setOperations <> :targetList <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")})' +
       ' :rtable ({RANGETBLENTRY :rtekind 1 :alias <> :eref {ALIAS :aliasname s :colnames <>}' +
-      ' :subquery {QUERY :cteList' +
+      ' :subquery {QUERY :setOperations <> :cteList' +
       ' ({COMMONTABLEEXPR :ctename live :ctecolnames ("b")}) :targetList <>}})})'
   )
   assert.deepEqual(Object.fromEntries(shadowed.cteColumns), {})
@@ -3415,17 +3516,17 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(
     [
       ...readViewTree(
-        '({QUERY :cteList' +
+        '({QUERY :setOperations <> :cteList' +
           ' ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")' +
           ' :ctematerialized 0 :cterefcount 1 :cterecursive false' +
-          ' :ctequery {QUERY :hasAggs true :cteList <> :targetList <>}}' +
+          ' :ctequery {QUERY :setOperations <> :hasAggs true :cteList <> :targetList <>}}' +
           ' {COMMONTABLEEXPR :ctename live :ctecolnames ("b")' +
           ' :ctematerialized 0 :cterefcount 1 :cterecursive false' +
-          ' :ctequery {QUERY :hasAggs false :cteList <> :targetList <>}})' +
+          ' :ctequery {QUERY :setOperations <> :hasAggs false :cteList <> :targetList <>}})' +
           ' :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 1 :varlevelsup 0}' +
           ' :resorigtbl 0 :resorigcol 0})' +
           ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname live :colnames <>}' +
-          ' :rtekind 6 :ctename live})})'
+          ' :rtekind 6 :ctename live :ctelevelsup 0})})'
       ).optionallyFlattenedColumns
     ],
     [0]
@@ -3433,20 +3534,20 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // A constant array (`:constvalue […]`) is read, not treated as a format break.
   assert.equal(
     readViewTree(
-      '({QUERY :cteList <> :targetList <> :jointree {FROMEXPR :quals {CONST :constisnull false :constvalue 1 [ 0 0 ]}}})'
+      '({QUERY :setOperations <> :cteList <> :targetList <> :jointree {FROMEXPR :quals {CONST :constisnull false :constvalue 1 [ 0 0 ]}}})'
     ).ok,
     true
   )
   // A field the reader needs on a node it reads, missing, is a format change: the whole
   // tree fails rather than hand back a partial answer.
-  assert.equal(readViewTree('({QUERY :cteList <> :targetList <>})').ok, true)
+  assert.equal(readViewTree('({QUERY :setOperations <> :cteList <> :targetList <>})').ok, true)
   // A range-table entry carries what its kind is read by — a `WITH` entry its name, a
   // subquery entry its query, a `GROUP` entry its expressions — and an entry missing it
   // fails the tree the same way.
   for (const kind of ['1', '3', '6', '9']) {
     assert.equal(
       readViewTree(
-        '({QUERY :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <>' +
+        '({QUERY :setOperations <> :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <>' +
           ` :eref {ALIAS :aliasname e :colnames <>} :rtekind ${kind}})})`
       ).ok,
       false,
@@ -3457,7 +3558,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // counted by (`PlanNames`): an entry without one fails the tree too.
   assert.equal(
     readViewTree(
-      '({QUERY :cteList <> :targetList <> :rtable' +
+      '({QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
         ' ({RANGETBLENTRY :alias <> :rtekind 0 :relid 42})})'
     ).ok,
     false
@@ -3468,7 +3569,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // that are in no `FROM` (`:inFromCl false`): their names stand in the plan's range table,
   // but the rewriter expands neither, so neither is a relation the plan reads.
   const counted = readViewTree(
-    '({QUERY :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
+    '({QUERY :setOperations <> :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
       ' :rtable ({RANGETBLENTRY :alias {ALIAS :aliasname old :colnames <>}' +
       ' :eref {ALIAS :aliasname old :colnames <>} :rtekind 0 :relid 99 :inFromCl false}' +
       ' {RANGETBLENTRY :alias {ALIAS :aliasname new :colnames <>}' +
@@ -3478,7 +3579,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname f :colnames <>} :rtekind 3' +
       ' :functions ({RANGETBLFUNCTION :funcexpr {FUNCEXPR :funcid 7}})}' +
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>} :rtekind 1' +
-      ' :subquery {QUERY :cteList <> :targetList <> :rtable' +
+      ' :subquery {QUERY :setOperations <> :cteList <> :targetList <> :rtable' +
       ' ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname t :colnames <>}' +
       ' :rtekind 0 :relid 43 :inFromCl true})}})})'
   )
@@ -3493,12 +3594,19 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   assert.deepEqual(Object.fromEntries(counted.planNames.withQueries), { live: 1 })
   assert.deepEqual(counted.planNames.relations.sort(), [42, 43])
   assert.deepEqual(counted.planNames.functionsInFrom, [7])
-  assert.equal(readViewTree('({QUERY :nonesuch 1})').ok, false)
+  assert.equal(readViewTree('({QUERY :setOperations <> :nonesuch 1})').ok, false)
   assert.equal(
-    readViewTree('({QUERY :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})').ok,
+    readViewTree(
+      '({QUERY :setOperations <> :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})'
+    ).ok,
     false
   )
-  for (const garbage of ['', 'not a tree', '({QUERY])', '({QUERY :x (unclosed}']) {
+  for (const garbage of [
+    '',
+    'not a tree',
+    '({QUERY])',
+    '({QUERY :setOperations <> :x (unclosed}'
+  ]) {
     const broken = readViewTree(garbage)
     assert.equal(broken.ok, false, JSON.stringify(garbage))
     assert.deepEqual(Object.fromEntries(broken.cteColumns), {})
@@ -4114,7 +4222,11 @@ test('the index catalog is read only for the opt-in derivation', async () => {
     if (text.includes('server_version_num')) return [{ version: 180000 }] as Row[]
     if (text.includes('FROM pg_rewrite rule')) {
       return [
-        { schema: 'lab', view: 'plain', action: '({QUERY :targetList <> :cteList <>})' }
+        {
+          schema: 'lab',
+          view: 'plain',
+          action: '({QUERY :setOperations <> :targetList <> :cteList <>})'
+        }
       ] as Row[]
     }
     if (text.includes('FROM pg_class class')) return TWO_VIEWS as Row[]
@@ -4145,7 +4257,13 @@ test('the stored rewrite tree is read only on a major the format is checked agai
       issued.push(text)
       if (text.includes('server_version_num')) return [{ version }] as Row[]
       if (text.includes('FROM pg_policy')) return [] as Row[]
-      return [{ schema: 'lab', view: 'v', action: '({QUERY :targetList <> :cteList <>})' }] as Row[]
+      return [
+        {
+          schema: 'lab',
+          view: 'v',
+          action: '({QUERY :setOperations <> :targetList <> :cteList <>})'
+        }
+      ] as Row[]
     }
     return { issued, read: readViewTrees(query, ['lab']) }
   }
