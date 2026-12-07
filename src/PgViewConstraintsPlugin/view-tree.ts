@@ -24,10 +24,11 @@
 //   * `:resname`, `:resorigtbl`, `:resorigcol` give, per column of the view, the base
 //     relation and column the parser traced it to (`markTargetListOrigins`). It is a
 //     fact frozen at the view's creation and carried through subqueries, joins and
-//     `WITH` queries; it is `0` for a column that is an expression, an aggregate or a
-//     set operation, and it names an inner view rather than a base table where the
-//     column came through one. This reader takes it only as a fallback source for a
-//     relation, where the plan's own reading did not reach.
+//     `WITH` queries; it is `0` for a column that is an expression or an aggregate, and
+//     it names an inner view rather than a base table where the column came through one.
+//     A set operation's own entry records `0` too, so its column is read at the same
+//     position of every branch (`:setOperations`). This reader takes it only as a
+//     fallback source for a relation, where the plan's own reading did not reach.
 //   * `:rtable` gives, per range-table alias, the relation it names (`:rtekind 0`,
 //     `:relid`). A `Subquery Scan` in the plan is spelled with its range-table entry's
 //     name, which is the alias where the query wrote one (`FROM deposit.v bank_range`);
@@ -491,7 +492,8 @@ function neverNullByShape(expr: Dumped | undefined): boolean {
 
 /**
  * The fields a range-table entry must carry for the kind it says it is (`:rtekind`): the
- * reader takes a `WITH` query's name from one, a subquery's query from another, a `GROUP`
+ * reader takes a `WITH` query's name and the level that defines it from one, a subquery's
+ * query from another, a `GROUP`
  * entry's expressions from a third and a relation's oid from a fourth, and a field renamed
  * or removed on any of them fails the tree rather than leaving a column read past.
  */
@@ -499,7 +501,7 @@ const REQUIRED_RTE_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ['0', ['relid', 'inFromCl']],
   ['1', ['subquery']],
   ['3', ['functions']],
-  ['6', ['ctename']],
+  ['6', ['ctename', 'ctelevelsup']],
   ['9', ['groupexprs']]
 ])
 
@@ -558,8 +560,14 @@ export interface ViewTree {
   cteOrigins: Map<string, (TreeOrigin | null)[]>
   /** CTE names the tree defines at more than one query level, so the plan cannot tell them apart. */
   cteAmbiguous: Set<string>
-  /** View column position → the base relation oid and attribute number it came from. */
-  treeOrigins: Map<number, TreeOrigin>
+  /**
+   * View column position → the base relation oid and attribute number it came from: one
+   * origin for a column of a plain query, and one per branch for a column of a set
+   * operation — the entry at the same position of every branch, read from that branch's own
+   * select list, since the operation's own entry records none. A position any branch of
+   * which records no origin is absent: a relation is led only where every branch is read.
+   */
+  treeOrigins: Map<number, TreeOrigin[]>
   /**
    * View column positions whose value stands on a query a plan may spell either way: a
    * `WITH` query this view inlines that is not simple — one that groups, aggregates,
@@ -954,7 +962,9 @@ export function readViewTree(action: string): ViewTree {
             result.unfollowed = true
             continue
           }
-          if (!simpleQuery(subquery) || rowPreservingFence(subquery)) result.keys.add(key)
+          const ownWork =
+            fenceLevels.has(key) || (levels.get(key) ?? []).some((level) => !level.simple)
+          if (ownWork) result.keys.add(key)
           merge(trace(expr, scopeOf(subquery), depth + 1))
         }
         return result
@@ -1028,12 +1038,72 @@ export function readViewTree(action: string): ViewTree {
     }
   }
 
-  for (const [position, entry] of nodesOf(top.fields.get('targetList')).entries()) {
-    if (entry.kind !== 'node') continue
+  // Where each column was written from (`resorigtbl`, `resorigcol`). The parser records the
+  // origin through subqueries, joins and `WITH` queries, and stops at a set operation, whose
+  // own entry records nothing: such a column is read at the same position of every branch,
+  // and a bare reference to a subquery or a `WITH` query that is a set operation — where the
+  // parser stopped — is read the same way inside it. `outer` holds the queries above
+  // `query`, innermost first, for a `WITH` query defined a level up.
+  type Query = Extract<Dumped, { kind: 'node' }>
+  const originsAt = (
+    query: Query,
+    outer: readonly Query[],
+    position: number,
+    depth: number
+  ): TreeOrigin[] | null => {
+    if (depth > LEVEL_TRACE_DEPTH) return null
+    const { rtable, branches } = scopeOf(query)
+    if (branches !== null) {
+      const found: TreeOrigin[] = []
+      for (const branch of branches) {
+        const subquery =
+          branch?.kind === 'node' && textOf(branch.fields.get('rtekind')) === '1'
+            ? branch.fields.get('subquery')
+            : undefined
+        if (subquery?.kind !== 'node') return null
+        const inner = originsAt(subquery, [query, ...outer], position, depth + 1)
+        if (inner === null) return null
+        found.push(...inner)
+      }
+      return found
+    }
+    const entry = nodesOf(query.fields.get('targetList'))[position]
+    if (entry?.kind !== 'node') return null
     const tableId = numberOf(entry.fields.get('resorigtbl'))
     const attnum = numberOf(entry.fields.get('resorigcol'))
-    if (tableId === null || tableId === 0 || attnum === null || attnum === 0) continue
-    tree.treeOrigins.set(position, { tableId, attnum })
+    if (tableId !== null && tableId !== 0 && attnum !== null && attnum !== 0) {
+      return [{ tableId, attnum }]
+    }
+    const expr = entry.fields.get('expr')
+    if (expr?.kind !== 'node' || expr.type !== 'VAR') return null
+    if (numberOf(expr.fields.get('varlevelsup')) !== 0) return null
+    const varno = numberOf(expr.fields.get('varno'))
+    const varattno = numberOf(expr.fields.get('varattno'))
+    if (varno === null || varattno === null || varattno < 1) return null
+    const source = rtable[varno - 1]
+    if (source?.kind !== 'node') return null
+    const kind = textOf(source.fields.get('rtekind'))
+    let inner: Dumped | undefined
+    let innerOuter: readonly Query[] = [query, ...outer]
+    if (kind === '1') inner = source.fields.get('subquery')
+    if (kind === '6') {
+      const levelsUp = numberOf(source.fields.get('ctelevelsup'))
+      const name = textOf(source.fields.get('ctename'))
+      const owner = levelsUp === null ? undefined : [query, ...outer][levelsUp]
+      const cte = nodesOf(owner?.fields.get('cteList')).find(
+        (candidate) => candidate.kind === 'node' && textOf(candidate.fields.get('ctename')) === name
+      )
+      inner = cte?.kind === 'node' ? cte.fields.get('ctequery') : undefined
+      innerOuter = levelsUp === null ? [] : [query, ...outer].slice(levelsUp)
+    }
+    // Only a set operation stops the parser's own record; anything else it records
+    // nothing for (an expression, an aggregate) has no origin here either.
+    if (inner?.kind !== 'node' || scopeOf(inner).branches === null) return null
+    return originsAt(inner, innerOuter, varattno - 1, depth + 1)
+  }
+  for (const position of nodesOf(top.fields.get('targetList')).keys()) {
+    const origins = originsAt(top, [], position, 0)
+    if (origins !== null) tree.treeOrigins.set(position, origins)
   }
 
   // A select-list entry whose shape is never NULL in the view's own top query. A set

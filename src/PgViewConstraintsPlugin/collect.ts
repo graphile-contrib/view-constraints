@@ -582,11 +582,18 @@ export function resolveFencedSubqueries(
 ): Map<string, FencedSubqueryColumns> {
   const resolved = new Map<string, FencedSubqueryColumns>()
   for (const [name, fence] of fences) {
-    const origins = resolveTreeColumns(index, fence.origins, trees)
+    const origins = resolveTreeColumns(
+      index,
+      new Map([...fence.origins].map(([position, origin]) => [position, [origin]])),
+      trees
+    )
     resolved.set(name, {
       columns: fence.columns,
+      // The plan prints one base column under a fence's position: one that resolves to a
+      // union view's several branches is no single column to match.
       origins: fence.columns.map((_, position) => {
-        const origin = origins.get(position)
+        const found = origins.get(position)
+        const origin = found?.length === 1 ? found[0] : undefined
         return origin === undefined
           ? null
           : { schema: origin.schema, relation: origin.relation, column: origin.column }
@@ -710,16 +717,17 @@ export function columnsThroughFence(
   trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'treeOrigins' | 'fencedColumns'>>
 ): Set<number> {
   const fenced = new Set(facts?.fencedColumns ?? [])
-  for (const [position, start] of facts?.treeOrigins ?? []) {
-    let origin: TreeOrigin | undefined = start
-    while (origin !== undefined && !fenced.has(position)) {
-      const relation = index.get(origin.tableId)
-      const tree =
-        relation?.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
-      if (tree?.ok !== true) break
-      if (tree.fencedColumns.has(origin.attnum - 1)) fenced.add(position)
-      origin = tree.treeOrigins.get(origin.attnum - 1)
-    }
+  // Whether any branch of the origin, view by view, is a column a view reads through a fence.
+  const throughFence = (origin: TreeOrigin): boolean => {
+    const relation = index.get(origin.tableId)
+    const tree =
+      relation?.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
+    if (tree?.ok !== true) return false
+    if (tree.fencedColumns.has(origin.attnum - 1)) return true
+    return (tree.treeOrigins.get(origin.attnum - 1) ?? []).some(throughFence)
+  }
+  for (const [position, branches] of facts?.treeOrigins ?? []) {
+    if (!fenced.has(position) && branches.some(throughFence)) fenced.add(position)
   }
   return fenced
 }
@@ -746,7 +754,8 @@ export interface ViewTreeFacts {
   cteOrigins: Map<string, (TreeOrigin | null)[]>
   /** CTE names the tree defines at more than one query level. */
   cteAmbiguous: Set<string>
-  treeOrigins: Map<number, TreeOrigin>
+  /** Each view column's stored origin, one per set-operation branch (see `view-tree.ts`). */
+  treeOrigins: Map<number, TreeOrigin[]>
   /**
    * The view's columns whose value stands on a query a plan may spell either way — a `WITH`
    * query it inlines that is not simple, or a subquery that is, or either read through
@@ -831,36 +840,52 @@ export async function readRelationOids(query: RunQuery): Promise<RelationOidInde
  * view's column `n` is the `n`-th entry of its select list, and that entry's own
  * `resorigtbl`/`resorigcol` is where its value came from. The walk is the same reading of
  * the same field, one view at a time, so a view built on a view built on a table traces to
- * the table. It never crosses a materialized view — its stored row outlives the row its
- * source's key referenced — and it ends at a plain view whose tree was not read, or whose
- * column there is no bare reference (an expression, an aggregate, a set operation's
- * column), which the parser records with no origin.
+ * the table. A column of a set operation has an origin per branch, and each is followed on
+ * its own, so the column resolves to one relation per branch. It never crosses a
+ * materialized view — its stored row outlives the row its source's key referenced — and it
+ * ends at a plain view whose tree was not read, or whose column there is no bare reference
+ * (an expression, an aggregate), which the parser records with no origin. A position one
+ * branch of which names no relation the index knows is left out whole.
  */
 export function resolveTreeColumns(
   index: RelationOidIndex,
-  origins: ReadonlyMap<number, TreeOrigin>,
+  origins: ReadonlyMap<number, readonly TreeOrigin[]>,
   trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'treeOrigins'>> = new Map()
-): Map<number, TreeColumn> {
-  const resolved = new Map<number, TreeColumn>()
-  for (const [position, start] of origins) {
-    let origin = start
-    let throughView = false
-    for (;;) {
-      const relation = index.get(origin.tableId)
-      const column = relation?.columns.get(origin.attnum)
-      if (!relation || column === undefined) break
-      const here = { schema: relation.schema, relation: relation.relation, column }
-      const tree =
-        relation.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
-      // A view's attribute `n` is its select list's `n`-th entry.
-      const next = tree?.ok === true ? tree.treeOrigins.get(origin.attnum - 1) : undefined
-      if (next === undefined) {
-        resolved.set(position, { ...here, relkind: relation.relkind, throughView })
-        break
-      }
-      throughView = true
-      origin = next
+): Map<number, TreeColumn[]> {
+  const follow = (origin: TreeOrigin, throughView: boolean): TreeColumn[] | null => {
+    const relation = index.get(origin.tableId)
+    const column = relation?.columns.get(origin.attnum)
+    if (!relation || column === undefined) return null
+    const tree =
+      relation.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
+    // A view's attribute `n` is its select list's `n`-th entry.
+    const next = tree?.ok === true ? tree.treeOrigins.get(origin.attnum - 1) : undefined
+    if (next === undefined) {
+      return [
+        {
+          schema: relation.schema,
+          relation: relation.relation,
+          column,
+          relkind: relation.relkind,
+          throughView
+        }
+      ]
     }
+    return followEvery(next, true)
+  }
+  const followEvery = (branches: readonly TreeOrigin[], throughView: boolean) => {
+    const found: TreeColumn[] = []
+    for (const branch of branches) {
+      const columns = follow(branch, throughView)
+      if (columns === null) return null
+      found.push(...columns)
+    }
+    return found
+  }
+  const resolved = new Map<number, TreeColumn[]>()
+  for (const [position, branches] of origins) {
+    const columns = followEvery(branches, false)
+    if (columns !== null && columns.length > 0) resolved.set(position, columns)
   }
   return resolved
 }

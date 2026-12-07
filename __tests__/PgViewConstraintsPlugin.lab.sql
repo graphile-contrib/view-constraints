@@ -1262,6 +1262,45 @@ create view v_idx_union_lateral_distinct as
          where x.group_key = a.group_key and x.id <> a.id
          offset 0
        ) o;
+-- POSITIVE: the leftmost branch is read column by column, as a single query is: `id` is read
+-- from the table, and the de-duplicating subquery the branch joins to is no level `id`
+-- stands on, so `id` is not refused (as in the same query without the union).
+create view v_union_leftmost_branch_by_column as
+  select a.id
+  from idx_lab a join (select distinct x.group_key from idx_lab x) d on d.group_key = a.group_key
+  union all
+  select id from idx_lab;
+-- NEGATIVE: a fence in the third branch of a three-way UNION ALL.
+create view v_idx_union_fence_third_branch as
+  select id from idx_lab where id > 0
+  union all
+  select id from idx_lab where id < -10
+  union all
+  select q.id from (select x.id from idx_lab x where x.id between -10 and 0 offset 0) q;
+-- NEGATIVE: a set operation inside a `FROM` subquery, whose second branch reads a fence.
+create view v_idx_union_in_from_fence as
+  select s.id
+  from (
+    select id from idx_lab where id > 0
+    union all
+    select q.id from (select x.id from idx_lab x where x.id < 0 offset 0) q
+  ) s;
+-- NEGATIVE: a set operation inside a `WITH` query the view inlines, whose second branch
+-- reads a de-duplicating subquery a plan may print either way: refused.
+create view v_union_in_with_flattened as
+  with u as (
+    select id from idx_lab where id > 0
+    union all
+    select q.id from (select distinct x.id from idx_lab x where x.id < 0) q
+  )
+  select id from u;
+-- A union column refused for a branch a plan may print either way keeps its relation, as a
+-- column of a single query does: the stored tree traces it in every branch, and every branch
+-- authorises the same target.
+create view v_union_flattened_branch_keeps_relation as
+  select cur_code from tx
+  union all
+  select q.cur_code from (select distinct w.cur_code from wallet w) q;
 -- POSITIVE and NEGATIVE of a materialized view's own indexes: the origin read stops at
 -- the scan of the stored copy, and only the columns it indexes are backed there.
 create materialized view m_idx as select id, later from idx_lab;

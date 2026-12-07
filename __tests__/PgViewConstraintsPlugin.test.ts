@@ -117,7 +117,7 @@ interface Fixture {
     cteMaterialized: Record<string, boolean>
     /** How many times each `WITH` query is referenced in the view's own query. */
     cteRefCount: Record<string, number>
-    /** Each view column's traced base column, by position, from the stored tree. */
+    /** Each view column's traced base columns, one per set-operation branch, by position. */
     treeColumns: Record<
       string,
       {
@@ -126,7 +126,7 @@ interface Fixture {
         column: string
         relkind: string
         throughView: boolean
-      }
+      }[]
     >
     /** Columns the view reads from a `WITH` query it inlines, refused whatever the plan. */
     optionallyFlattenedColumns: number[]
@@ -1106,14 +1106,14 @@ const CASES: Case[] = [
     view: 'v_over_union_spelling_twice',
     about:
       'a grouping over that union prints both columns in the first branch spelling; its ' +
-      'group key is still the pair',
+      'group key is still the pair; the stored tree traces `first_id` into both branches of ' +
+      'the union view, `tx.id` in each, and `second_id`, `NULL` in one, nowhere',
     origins: ['first_id=—', 'second_id=—', 'n=—'],
     notNull: ['n'],
-    foreignKeys: [],
+    foreignKeys: ['(first_id) references lab.tx (id)'],
     primaryKey: null,
     unique: 'first_id,second_id',
     relationRefusals: {
-      first_id: 'through-an-unfollowed-view',
       second_id: 'through-an-unfollowed-view'
     }
   },
@@ -1150,10 +1150,11 @@ const CASES: Case[] = [
     view: 'v_recursive',
     about:
       'a recursive WITH reads its own output as one tagged stream: every column read ' +
-      'through it is refused, with no branch to read',
+      'through it is refused, with no branch to read; the stored tree traces each column ' +
+      'into both terms, both reading `tx`, so the relations stand',
     origins: ['id=—', 'bank_id=—'],
     notNull: [],
-    foreignKeys: [],
+    foreignKeys: ['(bank_id) references lab.bank (id)', '(id) references lab.tx (id)'],
     primaryKey: null
   },
   {
@@ -2373,10 +2374,12 @@ const CASES: Case[] = [
   },
   {
     view: 'v_cte_recursive',
-    about: 'a recursive `WITH` reads its own output as one tagged stream',
+    about:
+      'a recursive `WITH` reads its own output as one tagged stream; the stored tree traces ' +
+      '`id` into both terms, both `need.id`, so its relation stands',
     origins: ['id=—', 'nul=—'],
     notNull: [],
-    foreignKeys: [],
+    foreignKeys: ['(id) references lab.need (id)'],
     primaryKey: null
   },
   {
@@ -2646,14 +2649,68 @@ const CASES: Case[] = [
     view: 'v_idx_union_lateral_distinct',
     about:
       'the second branch of a UNION reads one column through a lateral DISTINCT … ' +
-      'OFFSET 0 a plan may print either way: that column is refused — a set operation’s ' +
-      'column has no stored origin to lead a relation from — and the column both branches ' +
-      'read from the table stays backed',
+      'OFFSET 0 a plan may print either way: that column is refused its non-nullness and ' +
+      'index backing but keeps its relation, which the stored tree traces in both branches ' +
+      'to the same key — and the column both branches read from the table stays backed',
     origins: ['id=idx_lab.id', 'other_id=—'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)', '(other_id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: true, other_id: 'through-an-optionally-flattened-query' }
+  },
+  {
+    view: 'v_union_leftmost_branch_by_column',
+    about:
+      'the leftmost branch is read column by column, as a single query is: the ' +
+      'de-duplicating subquery it joins to is no level the column stands on',
+    origins: ['id=idx_lab.id'],
     notNull: ['id'],
     foreignKeys: ['(id) references lab.idx_lab (id)'],
     primaryKey: null,
-    indexBacked: { id: true, other_id: 'through-an-optionally-flattened-query' }
+    indexBacked: { id: true }
+  },
+  {
+    view: 'v_idx_union_fence_third_branch',
+    about: 'a fence in the third branch of a UNION ALL is read too',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_idx_union_in_from_fence',
+    about:
+      'a set operation inside a FROM subquery is traced into every branch: its second ' +
+      'branch reads the column through a fence',
+    origins: ['id=idx_lab.id'],
+    notNull: ['id'],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'condition-stops-above-the-scan' }
+  },
+  {
+    view: 'v_union_in_with_flattened',
+    about:
+      'a set operation inside an inlined WITH query is traced into every branch: its ' +
+      'second branch reads a de-duplicating subquery a plan may print either way, so the ' +
+      'column is refused, and keeps the relation the tree traces in both branches',
+    origins: ['id=—'],
+    notNull: [],
+    foreignKeys: ['(id) references lab.idx_lab (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'through-an-optionally-flattened-query' }
+  },
+  {
+    view: 'v_union_flattened_branch_keeps_relation',
+    about:
+      'a union column refused for a branch a plan may print either way keeps its foreign ' +
+      'key, as a single query’s column does: the tree traces it in both branches, and ' +
+      'both authorise the same target',
+    origins: ['cur_code=—'],
+    notNull: [],
+    foreignKeys: ['(cur_code) references lab.currency (code)'],
+    primaryKey: null
   },
   {
     view: 'v_over_m_idx',
@@ -3004,11 +3061,12 @@ const CASES: Case[] = [
     view: 'v_fence_union',
     about:
       'OFFSET 0 over a set operation is no fence: the column is refused, and the union of ' +
-      'two tables leads no relation',
+      'two tables leads no relation: the stored tree traces both branches, which share no key',
     origins: ['id=—'],
     notNull: [],
     foreignKeys: [],
-    primaryKey: null
+    primaryKey: null,
+    relationRefusals: { id: 'union-branches-share-no-key' }
   }
 ]
 
@@ -3203,7 +3261,10 @@ test('where the plan and the stored tree name different base columns, the column
     true,
     // The tree traces column 0 to a different base table than the plan did.
     new Map([
-      [0, { schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
+      [
+        0,
+        [{ schema: 'lab', relation: 'currency', column: 'code', relkind: 'r', throughView: false }]
+      ]
     ])
   )
   assert.equal(derived.columns[0], 'id')
@@ -3277,7 +3338,12 @@ test('a column read from an uncertain WITH query is refused in both plans Postgr
       coercions,
       true,
       // The tree traces the refused column to `tx.cur_code`, whatever the plan prints.
-      new Map([[0, { schema: 'lab', relation: 'tx', column: 'cur_code', relkind: 'r' }]]),
+      new Map([
+        [
+          0,
+          [{ schema: 'lab', relation: 'tx', column: 'cur_code', relkind: 'r', throughView: false }]
+        ]
+      ]),
       new Set([0])
     )
   const contract = (derived: ReturnType<typeof deriveOf>): unknown => ({
@@ -3409,7 +3475,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   const tree = readViewTree(action)
   assert.equal(tree.ok, true)
   assert.deepEqual(Object.fromEntries(tree.cteColumns), { live: ['a', 'b'] })
-  assert.deepEqual([...tree.treeOrigins.entries()], [[0, { tableId: 99, attnum: 3 }]])
+  assert.deepEqual([...tree.treeOrigins.entries()], [[0, [{ tableId: 99, attnum: 3 }]]])
   // A range-table alias resolves to the relation it stands for, wherever in the tree
   // the entry stands; an entry that is not a relation names none.
   assert.deepEqual(
@@ -3460,7 +3526,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
           ' :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 1 :varlevelsup 0}' +
           ' :resorigtbl 0 :resorigcol 0})' +
           ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname live :colnames <>}' +
-          ' :rtekind 6 :ctename live})})'
+          ' :rtekind 6 :ctename live :ctelevelsup 0})})'
       ).optionallyFlattenedColumns
     ],
     [0]
