@@ -19,7 +19,7 @@ import type {
 } from './derive.ts'
 import { readPlanOrigins } from './plan-origins.ts'
 import type { ExplainPlanNode, ViewShape } from './plan-origins.ts'
-import type { FencedSubqueryColumns, PlanCatalog } from './plan-origins.ts'
+import type { FencedSubqueryColumns, NamesSpelledOnce, PlanCatalog } from './plan-origins.ts'
 import { readViewTree } from './view-tree.ts'
 import type { FencedSubquery, TreeOrigin } from './view-tree.ts'
 
@@ -520,7 +520,8 @@ export function planCatalogFrom(
   cteOrigins: ReadonlyMap<string, (CteColumnOrigin | null)[]> = new Map(),
   cteMaterialized: ReadonlyMap<string, boolean> = new Map(),
   cteRefCount: ReadonlyMap<string, number> = new Map(),
-  fencedSubqueries: ReadonlyMap<string, FencedSubqueryColumns> = new Map()
+  fencedSubqueries: ReadonlyMap<string, FencedSubqueryColumns> = new Map(),
+  namesSpelledOnce: NamesSpelledOnce = NO_NAMES_SPELLED_ONCE
 ): PlanCatalog {
   return {
     uniqueKeysOf: (schema, relation) => catalog.get(`${schema}.${relation}`)?.uniqueKeys ?? [],
@@ -536,7 +537,8 @@ export function planCatalogFrom(
     cteOrigins,
     cteMaterialized,
     cteRefCount,
-    fencedSubqueries
+    fencedSubqueries,
+    namesSpelledOnce
   }
 }
 
@@ -594,6 +596,122 @@ export function resolveFencedSubqueries(
   return resolved
 }
 
+/**
+ * What one view's stored tree adds to a plan that expands it (`view-tree.ts`, `PlanNames`),
+ * with its `FROM` functions resolved to whether PostgreSQL may inline one: a SQL function
+ * there is inlined where its body allows, and its body's names then stand in the plan too.
+ */
+export interface ViewPlanNames {
+  scans: ReadonlyMap<string, number>
+  withQueries: ReadonlyMap<string, number>
+  relations: readonly number[]
+  inlinesFunction: boolean
+}
+
+/** No name proved: what a caller that cannot count the plan's names passes. */
+export const NO_NAMES_SPELLED_ONCE: NamesSpelledOnce = {
+  scans: new Set(),
+  withQueries: new Set()
+}
+
+const SQL_FUNCTIONS_QUERY = `
+  SELECT proc.oid::text AS oid
+  FROM pg_proc proc
+           JOIN pg_language language ON language.oid = proc.prolang
+  WHERE language.lanname = 'sql'
+    AND proc.oid = ANY ($1::oid[])`
+
+/** Which of these functions are written in SQL, and so may be inlined where they are called. */
+async function readSqlFunctions(query: RunQuery, oids: number[]): Promise<Set<number>> {
+  if (oids.length === 0) return new Set()
+  const rows = await query<{ oid: string }>(SQL_FUNCTIONS_QUERY, [[...new Set(oids)]])
+  return new Set(rows.map((row) => Number(row.oid)))
+}
+
+// How many view expansions one plan's count may walk before it gives up: a bound on work,
+// not on what is true — a plan past it proves no name, and nothing is crossed by name.
+const PLAN_EXPANSION_LIMIT = 1000
+
+/**
+ * The names the plan of one view spells exactly once (`NamesSpelledOnce`). The plan is the
+ * sum of the trees the planner expands: the analysed view's own, and — once per range-table
+ * entry that reads one — every plain view it reads, transitively. A plain view is planned as
+ * `SELECT … FROM <schema>.<view>`, whose own entry is spelled by the view's name
+ * (`outerName`); a materialized view's defining query has no such entry. Where the sum cannot
+ * be counted — a tree on the way was not read, a relation is not in the index, a function in
+ * a `FROM` may be inlined — no name is proved.
+ *
+ * `EXPLAIN` prints each entry under a name of its own, adding `_<n>` to a name an earlier
+ * entry already took, so a name is spelled once only where one entry carries it and no
+ * other entry's name, so suffixed, could be printed as it.
+ */
+export function namesSpelledOnceInPlan(
+  viewKey: string,
+  outerName: string | null,
+  trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'planNames'>>,
+  index: RelationOidIndex
+): NamesSpelledOnce {
+  const scans = new Map<string, number>()
+  const withQueries = new Map<string, number>()
+  const add = (counts: Map<string, number>, name: string, count: number): void => {
+    counts.set(name, (counts.get(name) ?? 0) + count)
+  }
+  if (outerName !== null) add(scans, outerName, 1)
+  const pending = [viewKey]
+  let expanded = 0
+  while (pending.length > 0) {
+    const key = pending.pop()
+    const facts = key === undefined ? undefined : trees.get(key)
+    if (facts?.ok !== true || facts.planNames.inlinesFunction) return NO_NAMES_SPELLED_ONCE
+    expanded += 1
+    if (expanded > PLAN_EXPANSION_LIMIT) return NO_NAMES_SPELLED_ONCE
+    for (const [name, count] of facts.planNames.scans) add(scans, name, count)
+    for (const [name, count] of facts.planNames.withQueries) add(withQueries, name, count)
+    for (const relid of facts.planNames.relations) {
+      const relation = index.get(relid)
+      if (relation === undefined) return NO_NAMES_SPELLED_ONCE
+      if (relation.relkind === 'v') pending.push(`${relation.schema}.${relation.relation}`)
+    }
+  }
+  const once = (counts: ReadonlyMap<string, number>): Set<string> =>
+    new Set([...counts].filter(([, count]) => count === 1).map(([name]) => name))
+  return {
+    scans: new Set(
+      [...once(scans)].filter((name) => {
+        const suffixed = /^(.*)_\d+$/.exec(name)
+        return suffixed === null || !scans.has(suffixed[1] ?? '')
+      })
+    ),
+    withQueries: once(withQueries)
+  }
+}
+
+/**
+ * The view's columns read through a row-preserving fence: its own (`fencedColumns`), and a
+ * column whose stored origin is, view by view, a column another view reads through one — the
+ * same reading of `resorigtbl`/`resorigcol` `resolveTreeColumns` follows. PostgreSQL pushes no
+ * condition into a query with an `OFFSET`, so no condition on such a column reaches an index.
+ */
+export function columnsThroughFence(
+  index: RelationOidIndex,
+  facts: Pick<ViewTreeFacts, 'fencedColumns' | 'treeOrigins'> | undefined,
+  trees: ReadonlyMap<string, Pick<ViewTreeFacts, 'ok' | 'treeOrigins' | 'fencedColumns'>>
+): Set<number> {
+  const fenced = new Set(facts?.fencedColumns ?? [])
+  for (const [position, start] of facts?.treeOrigins ?? []) {
+    let origin: TreeOrigin | undefined = start
+    while (origin !== undefined && !fenced.has(position)) {
+      const relation = index.get(origin.tableId)
+      const tree =
+        relation?.relkind === 'v' ? trees.get(`${relation.schema}.${relation.relation}`) : undefined
+      if (tree?.ok !== true) break
+      if (tree.fencedColumns.has(origin.attnum - 1)) fenced.add(position)
+      origin = tree.treeOrigins.get(origin.attnum - 1)
+    }
+  }
+  return fenced
+}
+
 /** One view of the database, with its select-list order and the views it is built on. */
 export interface ViewSourceRow {
   schema: string
@@ -626,6 +744,10 @@ export interface ViewTreeFacts {
   optionallyFlattenedColumns: Set<number>
   /** The view's row-preserving fences, by the name a kept `Subquery Scan` carries (see `view-tree.ts`). */
   fencedSubqueries: Map<string, FencedSubquery>
+  /** The view's columns read through a row-preserving fence (see `view-tree.ts`). */
+  fencedColumns: Set<number>
+  /** The names the view's tree adds to a plan that expands it (see `namesSpelledOnceInPlan`). */
+  planNames: ViewPlanNames
   /** The view's columns whose own select-list entry is never NULL by its shape (see `view-tree.ts`). */
   neverNullColumns: Set<number>
   /** The relation each range-table alias of the view names, by alias. */
@@ -757,10 +879,15 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
     VIEW_ACTION_QUERY,
     [schemas]
   )
+  const read = rows.flatMap((row) =>
+    row.action === null ? [] : [{ row, tree: readViewTree(row.action) }]
+  )
+  const sqlFunctions = await readSqlFunctions(
+    query,
+    read.flatMap(({ tree }) => tree.planNames.functionsInFrom ?? [])
+  )
   const trees = new Map<string, ViewTreeFacts>()
-  for (const row of rows) {
-    if (row.action === null) continue
-    const tree = readViewTree(row.action)
+  for (const { row, tree } of read) {
     trees.set(`${row.schema}.${row.view}`, {
       ok: tree.ok,
       cteColumns: tree.cteColumns,
@@ -769,6 +896,15 @@ export async function readViewTrees(query: RunQuery, schemas: string[]): Promise
       treeOrigins: tree.treeOrigins,
       optionallyFlattenedColumns: tree.optionallyFlattenedColumns,
       fencedSubqueries: tree.fencedSubqueries,
+      fencedColumns: tree.fencedColumns,
+      planNames: {
+        scans: tree.planNames.scans,
+        withQueries: tree.planNames.withQueries,
+        relations: tree.planNames.relations,
+        inlinesFunction:
+          tree.planNames.functionsInFrom === null ||
+          tree.planNames.functionsInFrom.some((funcid) => sqlFunctions.has(funcid))
+      },
       neverNullColumns: tree.neverNullColumns,
       relationAliases: tree.relationAliases,
       cteMaterialized: tree.cteMaterialized,
@@ -931,6 +1067,15 @@ export function explainStatement(view: {
 export const NO_PRIVILEGED_CONNECTION_REASON =
   'planned on a privileged connection, and this service configures none ' +
   '(pgService superuserConnectionString)'
+
+/**
+ * The name of the range-table entry the statement `explainStatement` plans adds above the
+ * view's own tree: a plain view is selected from by its name, and a materialized view's
+ * defining query is planned as it stands, with no such entry.
+ */
+export function outerNameOf(view: { view: string; reach: ViewReach }): string | null {
+  return view.reach === 'stored' ? null : view.view
+}
 
 /** Whether a view of this reach is planned on the privileged connection. */
 function plannedPrivileged(reach: ViewReach): boolean {
@@ -1154,7 +1299,13 @@ export async function collectViewConstraints(
           resolveCteOrigins(relationOids, facts?.cteOrigins ?? new Map()),
           facts?.cteMaterialized ?? new Map(),
           facts?.cteRefCount ?? new Map(),
-          resolveFencedSubqueries(relationOids, facts?.fencedSubqueries ?? new Map(), viewTrees)
+          resolveFencedSubqueries(relationOids, facts?.fencedSubqueries ?? new Map(), viewTrees),
+          namesSpelledOnceInPlan(
+            `${view.schema}.${view.view}`,
+            outerNameOf(view),
+            viewTrees,
+            relationOids
+          )
         ),
         deriveIndexesRead
       ),
@@ -1166,7 +1317,8 @@ export async function collectViewConstraints(
       facts?.neverNullColumns ?? new Set(),
       treeRead,
       deriveIndexesRead,
-      distinctOnViews
+      distinctOnViews,
+      columnsThroughFence(relationOids, facts, viewTrees)
     )
     // A tree the walk could not place is said out loud: its CTE map is empty, so a
     // `WITH` query reads as refused, and the reason the map is empty is named here

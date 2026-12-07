@@ -42,6 +42,7 @@ import type {
 } from '../src/PgViewConstraintsPlugin/derive.ts'
 import {
   collectViewConstraints,
+  namesSpelledOnceInPlan,
   NO_PRIVILEGED_CONNECTION_REASON,
   readShadowedNames,
   readSurfaceCatalog,
@@ -133,6 +134,10 @@ interface Fixture {
     neverNullColumns: number[]
     /** Each row-preserving fence of the view's query, by the name a kept scan carries. */
     fencedSubqueries: Record<string, FencedSubqueryColumns>
+    /** The names the view's plan spells once, by namespace (`namesSpelledOnceInPlan`). */
+    namesSpelledOnce: { scans: string[]; withQueries: string[] }
+    /** The view's columns read through a row-preserving fence (`columnsThroughFence`). */
+    fencedColumns: number[]
     /** Each range-table alias of the view, resolved to the relation it names. */
     viewAliases: Record<string, string>
     plan: ExplainPlanNode
@@ -238,7 +243,11 @@ function derive(
         cteOrigins,
         cteMaterialized,
         cteRefCount,
-        fencedSubqueries
+        fencedSubqueries,
+        {
+          scans: new Set(view.namesSpelledOnce.scans),
+          withQueries: new Set(view.namesSpelledOnce.withQueries)
+        }
       ),
       true
     ),
@@ -250,7 +259,8 @@ function derive(
     new Set(view.neverNullColumns ?? []),
     true,
     true,
-    distinctOnViews
+    distinctOnViews,
+    new Set(view.fencedColumns)
   )
   return {
     origins:
@@ -2925,6 +2935,37 @@ const CASES: Case[] = [
     primaryKey: null
   })),
   {
+    view: 'v_fence_foreign_name_source',
+    about:
+      'a fence kept by a qualifier, its columns named the other way round from the view ' +
+      'below that reads it: crossed by its own names, so `id` is `tx.bank_id`, nullable',
+    origins: ['id=tx.bank_id'],
+    notNull: [],
+    foreignKeys: ['(id) references lab.bank (id)'],
+    primaryKey: null,
+    indexBacked: { id: 'no-index-on-base-column' }
+  },
+  {
+    view: 'v_fence_foreign_name',
+    about:
+      'the plan’s one Subquery Scan of the fence’s name is another view’s, and the name is ' +
+      'spelled twice in the trees the plan expands: the scan is no fence’s, the column read ' +
+      'through it is refused, and its own flattened fence reads as the twin would',
+    origins: ['id=tx.id', 'bank_id=tx.bank_id', 'wid=—'],
+    notNull: ['id'],
+    foreignKeys: [
+      '(bank_id) references lab.bank (id)',
+      '(id) references lab.tx (id)',
+      '(wid) references lab.bank (id)'
+    ],
+    primaryKey: null,
+    indexBacked: {
+      id: 'condition-stops-above-the-scan',
+      bank_id: 'no-index-on-base-column',
+      wid: 'through-an-unpinned-subquery'
+    }
+  },
+  {
     view: 'v_fence_union',
     about:
       'OFFSET 0 over a set operation is no fence: the column is refused, and the union of ' +
@@ -3028,15 +3069,31 @@ for (const regime of REGIMES.filter((name) => name !== DEFAULT_REGIME)) {
 }
 
 test('a fenced view derives what its unfenced twin derives, under every regime', () => {
+  // Every tag the twin derives — and no index backing: PostgreSQL pushes no condition into a
+  // query with an OFFSET, so a column read through the fence reaches no index, where the
+  // twin's condition is pushed down to the scan.
+  const tagsOf = (derived: ReturnType<typeof derive>): unknown => ({
+    ...(contractOf(derived) as Record<string, unknown>),
+    indexBacked: undefined
+  })
   for (const regime of REGIMES) {
     for (const view of FENCE_TWINS) {
+      const fenced = derive(view, regime)
       assert.deepEqual(
-        contractOf(derive(view, regime)),
-        contractOf(derive(`${view}_twin`, regime)),
+        tagsOf(fenced),
+        tagsOf(derive(`${view}_twin`, regime)),
         `${view} derives differently from its twin under ${regime}`
+      )
+      assert.ok(fenced.indexBacked !== null, view)
+      assert.deepEqual(
+        fenced.indexBacked.filter((entry) => entry.indexed).map((entry) => entry.column),
+        [],
+        `${view} is index-backed through its fence under ${regime}`
       )
     }
   }
+  // The twin's key column is index-backed, so the fence is what closes it.
+  assert.ok(derive('v_fence_bare_twin').indexBacked?.some((entry) => entry.indexed))
 })
 
 test('what is not a fence keeps the refusal of a query a plan may spell either way', () => {
@@ -3325,6 +3382,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
       readViewTree(
         '({QUERY :cteList <> :targetList <> :rtable' +
           ' ({RANGETBLENTRY :alias {ALIAS :aliasname bank_range :colnames <>}' +
+          ' :eref {ALIAS :aliasname bank_range :colnames <>}' +
           ' :rtekind 0 :relid 42} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
           ' :rtekind 1 :eref {ALIAS :aliasname s :colnames <>}' +
           ' :subquery {QUERY :cteList <> :targetList <>}})})'
@@ -3366,7 +3424,8 @@ test('a view’s stored tree is read by field name, and a format it does not kno
           ' :ctequery {QUERY :hasAggs false :cteList <> :targetList <>}})' +
           ' :targetList ({TARGETENTRY :expr {VAR :varno 1 :varattno 1 :varlevelsup 0}' +
           ' :resorigtbl 0 :resorigcol 0})' +
-          ' :rtable ({RANGETBLENTRY :alias <> :rtekind 6 :ctename live})})'
+          ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname live :colnames <>}' +
+          ' :rtekind 6 :ctename live})})'
       ).optionallyFlattenedColumns
     ],
     [0]
@@ -3384,24 +3443,43 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   // A range-table entry carries what its kind is read by — a `WITH` entry its name, a
   // subquery entry its query, a `GROUP` entry its expressions — and an entry missing it
   // fails the tree the same way.
-  for (const kind of ['1', '6', '9']) {
+  for (const kind of ['1', '3', '6', '9']) {
     assert.equal(
       readViewTree(
-        `({QUERY :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <> :rtekind ${kind}})})`
+        '({QUERY :cteList <> :targetList <> :rtable ({RANGETBLENTRY :alias <>' +
+          ` :eref {ALIAS :aliasname e :colnames <>} :rtekind ${kind}})})`
       ).ok,
       false,
       `rtekind ${kind}`
     )
   }
-  // A subquery entry is spelled in the plan by its `:eref` name, which a fence is crossed
-  // by: an entry without one fails the tree too.
+  // Every entry is spelled in the plan by its `:eref` name, which the plan's names are
+  // counted by (`PlanNames`): an entry without one fails the tree too.
   assert.equal(
     readViewTree(
       '({QUERY :cteList <> :targetList <> :rtable' +
-        ' ({RANGETBLENTRY :alias <> :rtekind 1 :subquery {QUERY :cteList <> :targetList <>}})})'
+        ' ({RANGETBLENTRY :alias <> :rtekind 0 :relid 42})})'
     ).ok,
     false
   )
+  // The names a tree adds to a plan are counted over every entry and `WITH` query, at any
+  // level, with each relation it reads and each function a `FROM` calls.
+  const counted = readViewTree(
+    '({QUERY :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
+      ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>}' +
+      ' :rtekind 0 :relid 42}' +
+      ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname f :colnames <>} :rtekind 3' +
+      ' :functions ({RANGETBLFUNCTION :funcexpr {FUNCEXPR :funcid 7}})}' +
+      ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>} :rtekind 1' +
+      ' :subquery {QUERY :cteList <> :targetList <> :rtable' +
+      ' ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname t :colnames <>}' +
+      ' :rtekind 0 :relid 43})}})})'
+  )
+  assert.equal(counted.ok, true)
+  assert.deepEqual(Object.fromEntries(counted.planNames.scans), { q: 2, f: 1, t: 1 })
+  assert.deepEqual(Object.fromEntries(counted.planNames.withQueries), { live: 1 })
+  assert.deepEqual(counted.planNames.relations.sort(), [42, 43])
+  assert.deepEqual(counted.planNames.functionsInFrom, [7])
   assert.equal(readViewTree('({QUERY :nonesuch 1})').ok, false)
   assert.equal(
     readViewTree('({QUERY :cteList ({COMMONTABLEEXPR :ctename live}) :targetList <>})').ok,
@@ -4353,6 +4431,9 @@ function treeFacts(aliases: [string, number][]): ViewTreeFacts {
     cteAmbiguous: new Set(),
     treeOrigins: new Map(),
     optionallyFlattenedColumns: new Set(),
+    fencedSubqueries: new Map(),
+    fencedColumns: new Set(),
+    planNames: { scans: new Map(), withQueries: new Map(), relations: [], inlinesFunction: false },
     neverNullColumns: new Set(),
     relationAliases: new Map(aliases),
     cteMaterialized: new Map(),
@@ -4445,7 +4526,7 @@ test('a Subquery Scan is crossed only where the catalog pins it to one view', ()
   ])
 })
 
-test('a kept fence is crossed only where the plan carries one scan of its name over its own select list', () => {
+test('a kept fence is crossed only where the plan spells its name once, in one scan over its own select list', () => {
   // The fence `q` selects `tx.id` and `tx.cur_code`, in that order. A `Subquery Scan` of
   // that name is crossed by those columns where the select list under it is that one —
   // a column nobody above reads printed as NULL — and refused where it prints another
@@ -4477,7 +4558,7 @@ test('a kept fence is crossed only where the plan carries one scan of its name o
       }
     ]
   ])
-  const readFenced = (plan: ExplainPlanNode) => {
+  const readFenced = (plan: ExplainPlanNode, spelledOnce: ReadonlySet<string> = new Set(['q'])) => {
     const origins = readPlanOrigins(
       plan,
       1,
@@ -4490,7 +4571,8 @@ test('a kept fence is crossed only where the plan carries one scan of its name o
         new Map(),
         new Map(),
         new Map(),
-        fences
+        fences,
+        { scans: spelledOnce, withQueries: new Set() }
       )
     )
     assert.ok(typeof origins !== 'string')
@@ -4503,6 +4585,11 @@ test('a kept fence is crossed only where the plan carries one scan of its name o
     }
   }
   assert.deepEqual(readFenced(fence(['t.id', 'NULL::text'])).columns, ['tx.id'])
+  // The same scan where the plan spells `q` more than once — a view the analysed one reads,
+  // or a function it inlines, has a range-table entry of the name — is not the fence's.
+  assert.deepEqual(readFenced(fence(['t.id', 'NULL::text']), new Set()).refusals, [
+    'through-an-unpinned-subquery'
+  ])
   assert.deepEqual(readFenced(fence(['t.cur_code', 't.id'])).refusals, [
     'through-an-unpinned-subquery'
   ])
@@ -4517,6 +4604,58 @@ test('a kept fence is crossed only where the plan carries one scan of its name o
     ]
   }
   assert.deepEqual(readFenced(twice).refusals, ['through-an-unpinned-subquery'])
+})
+
+test('a name is an identity only where the plan it is printed in spells it once', () => {
+  // The plan of `lab.v` is the sum of the trees it expands: `v`'s own, and `w`'s, which
+  // `v` reads twice, so `w`'s names stand twice. `EXPLAIN` prints a second entry of a name
+  // with a `_<n>` suffix, so a name another entry's could be printed as is no identity.
+  const names = (
+    scans: Record<string, number>,
+    relations: number[] = [],
+    withQueries: Record<string, number> = {},
+    inlinesFunction = false
+  ) => ({
+    ok: true,
+    planNames: {
+      scans: new Map(Object.entries(scans)),
+      withQueries: new Map(Object.entries(withQueries)),
+      relations,
+      inlinesFunction
+    }
+  })
+  const index: RelationOidIndex = new Map([
+    [1, { schema: 'lab', relation: 'w', relkind: 'v', columns: new Map() }],
+    [2, { schema: 'lab', relation: 'tx', relkind: 'r', columns: new Map() }]
+  ])
+  const sorted = (spelled: { scans: ReadonlySet<string>; withQueries: ReadonlySet<string> }) => ({
+    scans: [...spelled.scans].sort(),
+    withQueries: [...spelled.withQueries].sort()
+  })
+  const trees = new Map([
+    ['lab.v', names({ q: 1, w: 2, t_1: 1, f: 1 }, [1, 1], { live: 1 })],
+    ['lab.w', names({ t: 1, inner: 1 }, [2], { own: 1 })]
+  ])
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', trees, index)), {
+    // `w`, `t` and `inner` stand twice (two references to `w`), `t_1` could be the second
+    // `t`, and `v` is the statement's own entry over the view.
+    scans: ['f', 'q', 'v'],
+    withQueries: ['live']
+  })
+  // A materialized view's defining query is planned as it stands, with no entry above it.
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.w', null, trees, index)), {
+    scans: ['inner', 't'],
+    withQueries: ['own']
+  })
+  // Where the sum cannot be counted, no name is proved: a SQL function in a FROM may be
+  // inlined, a tree on the way was not read, a relation is not in the index.
+  const none = { scans: [], withQueries: [] }
+  const inlining = new Map([...trees, ['lab.w', names({ t: 1 }, [2], {}, true)]])
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', inlining, index)), none)
+  const unread = new Map([...trees, ['lab.w', { ...names({}), ok: false }]])
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unread, index)), none)
+  const unknown = new Map([['lab.v', names({ q: 1 }, [99])]])
+  assert.deepEqual(sorted(namesSpelledOnceInPlan('lab.v', 'v', unknown, index)), none)
 })
 
 test('a CTE Scan is read only where the stored tree names the query’s columns and its subplan is proved', () => {
@@ -4564,7 +4703,9 @@ test('a CTE Scan is read only where the stored tree names the query’s columns 
       ]
     ]),
     new Map([['live', true]]),
-    new Map([['live', 1]])
+    new Map([['live', 1]]),
+    new Map(),
+    { scans: new Set(), withQueries: new Set(['live']) }
   )
   const origins = readPlanOrigins(plan, 1, new Map(), withMap)
   assert.ok(typeof origins !== 'string')
@@ -4574,6 +4715,14 @@ test('a CTE Scan is read only where the stored tree names the query’s columns 
     ),
     ['tx.cur_code']
   )
+  // The same map, where the plan spells `live` more than once — a view the analysed one
+  // reads defines a `WITH` query of the name too — pins nothing: refused.
+  const spelledTwice = readPlanOrigins(plan, 1, new Map(), {
+    ...withMap,
+    namesSpelledOnce: { scans: new Set(), withQueries: new Set() }
+  })
+  assert.ok(typeof spelledTwice !== 'string')
+  assert.deepEqual(spelledTwice.refusals, ['through-a-materialized-with'])
   // A subplan whose columns' origins are not the query's own is not proved: refused.
   const mismatched = planCatalogFrom(
     catalog,

@@ -1443,3 +1443,18 @@ create view v_fence_name_twice as
   select q.id
   from (select t.id from tx t offset 0) q
   where exists (select 1 from (select r.id from refund r offset 0) q where q.id = 1);
+-- NEGATIVE: another query's subquery under the fence's name. `v_fence_foreign_name_source`
+-- keeps a fence of its own, also called `q`, whose columns are named the other way round:
+-- its `id` is `tx.bank_id`, nullable. `v_fence_foreign_name`'s own fence `q` is trivial, so
+-- its scan is removed, and the plan's one `Subquery Scan on q` is the source view's, over a
+-- select list whose base columns line up with the fence's position for position. The name
+-- is spelled twice in the trees the plan expands, so the scan is no fence's: the source
+-- view's column is refused, and nothing is claimed of `wid`.
+create view v_fence_foreign_name_source as
+  select q.id
+  from (select t.id as bank_id, t.bank_id as id from tx t offset 0) q
+  where q.bank_id > 0;
+create view v_fence_foreign_name as
+  select q.id, q.bank_id, s.id as wid
+  from (select t.id, t.bank_id from tx t offset 0) q
+       cross join v_fence_foreign_name_source s;

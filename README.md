@@ -318,15 +318,36 @@ its own by rule and returns every row it reads. The plan prints its columns flat
 scan below where the `Subquery Scan` over it is trivial and `setrefs.c` removes it, and behind
 that scan, spelled with the subquery's alias, where it is not (a qualifier above the fence, a
 column nobody above it reads); the scan is then crossed like a view, by the subquery's column
-names from the stored tree, once the plan carries exactly one scan of that alias, no other
-range-table entry of the view's tree carries the alias, and the select list under it reads,
-position for position, the base columns the tree traces the subquery's columns to. The fence
+names from the stored tree, once the alias is spelled once in the plan (below), the plan
+carries exactly one scan of it, and the select list under it reads, position for position,
+the base columns the tree traces the subquery's columns to. That last match says the plan
+and the tree describe the same query; it is no identity, since the plan prints no
+subquery's column names and another query's subquery can select the same base columns in
+the same order under other names. The fence
 adds no proof of its own: what the twin without the `OFFSET 0` derives it derives and nothing
 more, and where the kept scan holds what the reader takes from the join — a `LATERAL` fence
 whose correlating equality stands inside it, printed as its scan's condition — the key the
 twin derives is not derived. An `OFFSET` that is a parameter, an expression or `NULL`, any
 `LIMIT` (`LIMIT ALL` included), and an `OFFSET 0` over a grouping, a de-duplication or a set
-operation are no fence, and keep the refusal above.
+operation are no fence, and keep the refusal above. No condition on a column read through a
+fence reaches an index below it — PostgreSQL pushes no condition into a query with an
+`OFFSET` — so such a column is never index-backed (see "Index-backed columns"), where its twin
+may be.
+
+A kept fence's `Subquery Scan` and a `WITH` query's `CTE Scan` are pinned to the view's own
+query by a name and nothing else, and a name is an identity only where the plan **spells it
+once**. A plan is the sum of the stored trees the planner expands into it: the view's own,
+the tree of every plain view it reads — transitively, and once per reference — and, above a
+plain view, the statement's own entry `SELECT … FROM <view>`. A scan's name is counted over
+every range-table entry of that sum, and a `WITH` query's over every `WITH` query of it;
+`EXPLAIN` prints a second entry of a name with a `_<n>` suffix, so a name another entry's
+could be printed as is not spelled once either. Where the sum cannot be counted — a tree on
+the way was not read, a relation the reader does not know, a SQL function in a `FROM` that
+PostgreSQL may inline, whose body's names then stand in the plan too — no name is spelled
+once, and nothing is crossed by name. A scalar SQL function is inlined only where its body
+reads no table, so it brings no name. The same name in a view the analysed view reads is
+then exactly the case the count refuses: the plan's one scan of the name may be the other
+view's, over a select list that lines up with the fence's own.
 
 Which fields say a query is not simple, and which make it a fence, are listed in
 `view-tree.ts`, and the list is one the reader has been checked against on
@@ -342,7 +363,9 @@ the plan's to trust: the same `WITH` name can stand in another query the view go
 through — the same name at two query levels, a view outside the surface, or a SQL
 function the view inlines — and the plan prints one `CTE <name>` subplan whose owner
 nothing names. Nor is the alias the scan carries, which the view and another query can
-share. What places the scan is PostgreSQL's own rule, read from the view's tree: a plan
+share. The `WITH` name must be spelled once in the plan, as a fence's alias must (above); a
+name a view the analysed one reads defines too is refused whatever else lines up. What then
+places the scan is PostgreSQL's own rule, read from the view's tree: a plan
 carries a `CTE <name>` subplan and a `CTE Scan` only for a `WITH` query PostgreSQL
 **materializes**, and the tree says whether this view's query of that name is one of those
 (`:ctematerialized`, `:cterefcount`, `:cterecursive`: `MATERIALIZED`, a recursive query,
@@ -428,8 +451,11 @@ A view column is index-backed when all of these hold:
    view, its own indexes are the ones asked about.
 3. No node on the path from the view's output to the scan of that base column stops a
    condition: a `WindowAgg`, a `Limit` (LIMIT/OFFSET inside the view), a `ProjectSet` (a
-   set-returning function in a select list), a `Sample Scan` (`TABLESAMPLE`), or a
-   `DISTINCT ON` whose output the column passes through. A `Group`/`Aggregate` passes
+   set-returning function in a select list), a `Sample Scan` (`TABLESAMPLE`), a
+   `DISTINCT ON` whose output the column passes through, or a row-preserving fence
+   (`OFFSET 0`, see "Non-nullness") the column is read through, in the view's own query or
+   in a view on the way — read from the stored tree, since the plan drops the `OFFSET 0`
+   and, where the scan over it is trivial, the scan too. A `Group`/`Aggregate` passes
    when the column is in its group key. Only the path counts: a blocker in another branch
    of the plan does not affect the column.
 4. For a `UNION ALL`, the column is index-backed only where every branch is.
