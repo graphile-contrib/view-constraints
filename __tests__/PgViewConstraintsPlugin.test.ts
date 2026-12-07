@@ -3383,7 +3383,7 @@ test('a view’s stored tree is read by field name, and a format it does not kno
         '({QUERY :cteList <> :targetList <> :rtable' +
           ' ({RANGETBLENTRY :alias {ALIAS :aliasname bank_range :colnames <>}' +
           ' :eref {ALIAS :aliasname bank_range :colnames <>}' +
-          ' :rtekind 0 :relid 42} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
+          ' :rtekind 0 :relid 42 :inFromCl true} {RANGETBLENTRY :alias {ALIAS :aliasname s :colnames <>}' +
           ' :rtekind 1 :eref {ALIAS :aliasname s :colnames <>}' +
           ' :subquery {QUERY :cteList <> :targetList <>}})})'
       ).relationAliases
@@ -3464,19 +3464,32 @@ test('a view’s stored tree is read by field name, and a format it does not kno
   )
   // The names a tree adds to a plan are counted over every entry and `WITH` query, at any
   // level, with each relation it reads and each function a `FROM` calls.
+  // Up to PostgreSQL 15 a view's rule also stores `old` and `new`, entries of the view itself
+  // that are in no `FROM` (`:inFromCl false`): their names stand in the plan's range table,
+  // but the rewriter expands neither, so neither is a relation the plan reads.
   const counted = readViewTree(
     '({QUERY :cteList ({COMMONTABLEEXPR :ctename live :ctecolnames ("a")}) :targetList <>' +
-      ' :rtable ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>}' +
-      ' :rtekind 0 :relid 42}' +
+      ' :rtable ({RANGETBLENTRY :alias {ALIAS :aliasname old :colnames <>}' +
+      ' :eref {ALIAS :aliasname old :colnames <>} :rtekind 0 :relid 99 :inFromCl false}' +
+      ' {RANGETBLENTRY :alias {ALIAS :aliasname new :colnames <>}' +
+      ' :eref {ALIAS :aliasname new :colnames <>} :rtekind 0 :relid 99 :inFromCl false}' +
+      ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>}' +
+      ' :rtekind 0 :relid 42 :inFromCl true}' +
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname f :colnames <>} :rtekind 3' +
       ' :functions ({RANGETBLFUNCTION :funcexpr {FUNCEXPR :funcid 7}})}' +
       ' {RANGETBLENTRY :alias <> :eref {ALIAS :aliasname q :colnames <>} :rtekind 1' +
       ' :subquery {QUERY :cteList <> :targetList <> :rtable' +
       ' ({RANGETBLENTRY :alias <> :eref {ALIAS :aliasname t :colnames <>}' +
-      ' :rtekind 0 :relid 43})}})})'
+      ' :rtekind 0 :relid 43 :inFromCl true})}})})'
   )
   assert.equal(counted.ok, true)
-  assert.deepEqual(Object.fromEntries(counted.planNames.scans), { q: 2, f: 1, t: 1 })
+  assert.deepEqual(Object.fromEntries(counted.planNames.scans), {
+    old: 1,
+    new: 1,
+    q: 2,
+    f: 1,
+    t: 1
+  })
   assert.deepEqual(Object.fromEntries(counted.planNames.withQueries), { live: 1 })
   assert.deepEqual(counted.planNames.relations.sort(), [42, 43])
   assert.deepEqual(counted.planNames.functionsInFrom, [7])

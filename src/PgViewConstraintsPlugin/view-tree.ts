@@ -495,7 +495,7 @@ function neverNullByShape(expr: Dumped | undefined): boolean {
  * or removed on any of them fails the tree rather than leaving a column read past.
  */
 const REQUIRED_RTE_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
-  ['0', ['relid']],
+  ['0', ['relid', 'inFromCl']],
   ['1', ['subquery']],
   ['3', ['functions']],
   ['6', ['ctename']],
@@ -529,8 +529,9 @@ export interface PlanNames {
   /** How many `WITH` queries are defined under each name, which `EXPLAIN` names a subplan by. */
   withQueries: Map<string, number>
   /**
-   * The relation every relation entry reads (`:relid`), once per entry: a plain view among
-   * them is expanded into the plan as often as it is read, its tree's names with it.
+   * The relation every relation entry of a `FROM` reads (`:relid`, `:inFromCl`), once per
+   * entry: a plain view among them is expanded into the plan as often as it is read, its
+   * tree's names with it.
    */
   relations: number[]
   /**
@@ -631,7 +632,12 @@ function countPlanNames(root: Dumped, names: PlanNames): void {
     const name = planName(node)
     if (name !== null) names.scans.set(name, (names.scans.get(name) ?? 0) + 1)
     const kind = textOf(node.fields.get('rtekind'))
-    if (kind === '0') {
+    // Only an entry of some query's `FROM` is read, and only such an entry is expanded. Up to
+    // PostgreSQL 15 a view's rule stores two more entries, `old` and `new`, which name the
+    // view itself and are in no `FROM` (`:inFromCl false`): the rewriter never expands them,
+    // and following them would expand the view into itself. Their names still stand in the
+    // range table, and are counted.
+    if (kind === '0' && textOf(node.fields.get('inFromCl')) === 'true') {
       const relid = numberOf(node.fields.get('relid'))
       if (relid !== null && relid !== 0) names.relations.push(relid)
     }
