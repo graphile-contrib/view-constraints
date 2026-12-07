@@ -755,22 +755,31 @@ test('two views returned by functions carrying one key, and no readable one, ref
   )
 })
 
-/** Derives every view of `schema` in a database made by `setup`, with `indexes: true`. */
-async function deriveFenceLab(database: string, schema: string, setup: string) {
+/**
+ * Derives every view of `schema` in a database made by `setup`, with `indexes: true`; with
+ * `role`, as that role (see `withLabDatabase`).
+ */
+async function deriveFenceLab(database: string, schema: string, setup: string, role?: string) {
   const reports: ViewConstraintsReport[] = []
-  await withLabDatabase(database, schema, setup, async (service) => {
-    await makeSchema({
-      extends: [graphileBuildPreset, graphileBuildPgPreset],
-      pgServices: [service],
-      plugins: [
-        PgViewConstraintsPlugin({
-          declare: false,
-          indexes: true,
-          report: (r) => void reports.push(r)
-        })
-      ]
-    })
-  })
+  await withLabDatabase(
+    database,
+    schema,
+    setup,
+    async (service) => {
+      await makeSchema({
+        extends: [graphileBuildPreset, graphileBuildPgPreset],
+        pgServices: [service],
+        plugins: [
+          PgViewConstraintsPlugin({
+            declare: false,
+            indexes: true,
+            report: (r) => void reports.push(r)
+          })
+        ]
+      })
+    },
+    role
+  )
   const [report] = reports
   assert.ok(report)
   return (view: string) => {
@@ -828,4 +837,40 @@ test('a column read through a fence is not index-backed: no condition is pushed 
     derivedOf('fb').indexBacked?.find((entry) => entry.column === 'id')?.indexed,
     false
   )
+})
+
+test('a row-level security policy whose subquery carries the fence’s name refuses the crossing', async () => {
+  // `v` keeps its fence `q` behind a qualifier, and reads `tx` as the role, whose policy
+  // holds a subquery called `q` too: the planner adds the policy to the scan of `tx`, and the
+  // plan then carries a name the view's tree does not account for. `v_open` is the same view
+  // over a table no policy guards, whose fence is crossed.
+  const derivedOf = await deriveFenceLab(
+    'view_constraints_fence_policy',
+    'fence_policy_lab',
+    `
+      create schema fence_policy_lab;
+      set search_path = fence_policy_lab;
+      create table bank (id bigint primary key);
+      create table tx (id bigint primary key, bank_id bigint, amount numeric not null);
+      create table tx_open (id bigint primary key, bank_id bigint, amount numeric not null);
+      alter table tx enable row level security;
+      create policy tx_of_a_bank on tx for select
+        using (exists (select 1 from (select b.id from bank b offset 0) q where q.id = tx.bank_id));
+      create view v with (security_invoker = true) as
+        select q.id, q.bank_id
+        from (select t.id, t.bank_id, t.amount from tx t offset 0) q
+        where q.amount > 0;
+      create view v_open with (security_invoker = true) as
+        select q.id, q.bank_id
+        from (select t.id, t.bank_id, t.amount from tx_open t offset 0) q
+        where q.amount > 0;
+      grant usage on schema fence_policy_lab to fence_policy_user;
+      grant select on all tables in schema fence_policy_lab to fence_policy_user;
+    `,
+    'fence_policy_user'
+  )
+  assert.equal(derivedOf('v_open').primaryKey?.tag, 'id')
+  const v = derivedOf('v')
+  assert.equal(v.primaryKey, null)
+  assert.ok(!v.notNullColumns.includes('id'), JSON.stringify(v.notNullColumns))
 })
