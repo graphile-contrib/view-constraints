@@ -1231,3 +1231,105 @@ create table idx_pair_ref (
 );
 create index idx_pair_ref_ab_idx on idx_pair_ref (a, b);
 create view v_idx_pair_composite as select a, b from idx_pair_ref;
+
+-- ── A row-preserving fence: `OFFSET 0` with no `LIMIT` ─────────────────────────
+--
+-- PostgreSQL never pulls a subquery with an `OFFSET` up, and drops an `OFFSET` that is the
+-- constant `0` without a `LIMIT` from the plan, so the subquery keeps a boundary of its own
+-- by rule and returns every row it reads. Each fenced view has an unfenced twin, the same
+-- query without the `OFFSET 0`, and derives exactly what the twin derives: the fence adds no
+-- proof and removes none.
+--
+-- POSITIVE: the fenced scan is trivial and `setrefs.c` removes it; the plan is the twin's.
+create view v_fence_bare as
+  select q.id, q.bank_id
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null offset 0) q;
+create view v_fence_bare_twin as
+  select q.id, q.bank_id
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null) q;
+-- POSITIVE: a qualifier above the fence keeps its `Subquery Scan`, which is crossed by the
+-- subquery's own column names; `amount`, read only by the qualifier, is a column nobody
+-- above the scan selects.
+create view v_fence_kept as
+  select q.id, q.cur_code
+  from (select t.id, t.cur_code, t.amount from tx t offset 0) q
+  where q.amount > 0;
+create view v_fence_kept_twin as
+  select q.id, q.cur_code
+  from (select t.id, t.cur_code, t.amount from tx t) q
+  where q.amount > 0;
+-- POSITIVE: the kept fence under a join, whose key pins the other side.
+create view v_fence_join as
+  select q.id, b.title
+  from (select t.id, t.bank_id, t.amount from tx t offset 0) q
+       join bank b on b.id = q.bank_id
+  where q.amount > 0;
+create view v_fence_join_twin as
+  select q.id, b.title
+  from (select t.id, t.bank_id, t.amount from tx t) q
+       join bank b on b.id = q.bank_id
+  where q.amount > 0;
+-- POSITIVE: an open queue read before a lateral lookup, both fenced, every column of both
+-- selected: both scans are trivial and removed, and the plan is the twin's.
+create view v_fence_lateral as
+  select queue.id, account.title, queue.bank_id
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null offset 0) queue
+       cross join lateral (select b.title from bank b where b.id = queue.bank_id offset 0) account;
+create view v_fence_lateral_twin as
+  select queue.id, account.title, queue.bank_id
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null) queue
+       cross join lateral (select b.title from bank b where b.id = queue.bank_id) account;
+-- The one shape where the fenced view derives less than its twin: a qualifier above the
+-- lateral fence keeps its `Subquery Scan`, and the equality that ties the lookup to the
+-- queue row stands inside it, parameterised by the queue. The key reader reads an inner
+-- join's equalities where the join prints them; it does not take them from inside a
+-- boundary it crosses, so the join is not shown to keep one row per queue row and the key is
+-- not derived. The twin, pulled up, prints the equality at the join.
+create view v_fence_lateral_kept as
+  select queue.id, account.title
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null offset 0) queue
+       cross join lateral (select b.title from bank b where b.id = queue.bank_id offset 0) account
+  where account.title > '';
+create view v_fence_lateral_kept_twin as
+  select queue.id, account.title
+  from (select t.id, t.bank_id from tx t where t.bank_id is not null) queue
+       cross join lateral (select b.title from bank b where b.id = queue.bank_id) account
+  where account.title > '';
+-- POSITIVE: the literal `0` however it is spelled: a `bigint` cast, a string.
+create view v_fence_cast as
+  select q.id from (select t.id from tx t offset 0::bigint) q;
+create view v_fence_string as
+  select q.id from (select t.id from tx t offset '0') q;
+-- NEGATIVE: what is not a fence keeps the refusal of a query a plan may spell either way —
+-- an `OFFSET` other than the literal `0`, an expression, `NULL`, any `LIMIT`, and a fence
+-- over a de-duplication, a grouping or a set operation.
+create view v_fence_offset_one as
+  select q.id from (select t.id from tx t offset 1) q;
+create view v_fence_offset_expression as
+  select q.id from (select t.id from tx t offset 1 - 1) q;
+create view v_fence_offset_null as
+  select q.id from (select t.id from tx t offset null) q;
+create view v_fence_limit as
+  select q.id from (select t.id from tx t limit 10 offset 0) q;
+create view v_fence_limit_all as
+  select q.id from (select t.id from tx t limit all offset 0) q;
+create view v_fence_distinct as
+  select q.id from (select distinct t.id from tx t offset 0) q;
+create view v_fence_group as
+  select q.id from (select t.id from tx t group by t.id offset 0) q;
+create view v_fence_union as
+  select q.id
+  from (select t.id from tx t union all select r.id from refund r offset 0) q;
+-- NEGATIVE: two subqueries of one name. A kept `Subquery Scan` is spelled by that name and
+-- nothing else, so neither is a fence the plan can be read through.
+create view v_fence_name_twice as
+  select q.id
+  from (select t.id from tx t offset 0) q
+  where exists (select 1 from (select r.id from refund r offset 0) q where q.id = 1);
+-- NEGATIVE on this release line: a kept fence over a plain view. The stored tree records the
+-- view's column as the fence's origin, and the kept scan prints the base column under it, so
+-- the scan is not proved the fence's own and is not crossed; the twin derives its key.
+create view v_fence_over_view as
+  select q.id from (select v.id, v.cur_code from v_bare v offset 0) q where q.cur_code > '';
+create view v_fence_over_view_twin as
+  select q.id from (select v.id, v.cur_code from v_bare v) q where q.cur_code > '';

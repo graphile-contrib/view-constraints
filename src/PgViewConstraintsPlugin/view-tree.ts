@@ -34,7 +34,9 @@
 //     this is what turns that alias back into the relation. The same table, with the
 //     `varno` of each column's expression, says which columns this view reads from a
 //     `WITH` query whose columns a plan may spell either way (`:rtekind 6`, inlined and
-//     not simple) — the columns refused rather than read.
+//     not simple) — the columns refused rather than read. A subquery entry whose query is
+//     a row-preserving fence (`OFFSET 0`, no `LIMIT`) gives, by its `:eref` name, the
+//     column names and origins a kept `Subquery Scan` over it is crossed by.
 //   * Each of the view's own select-list entries, for the shapes whose SQL definition
 //     makes them never NULL — `EXISTS`, `NOT EXISTS`, a `COALESCE` with a non-NULL
 //     constant — which the plan cannot be asked about (`neverNullByShape`).
@@ -138,6 +140,7 @@ class DumpReader {
     this.at += 1
     const type = this.parseToken()
     const fields = new Map<string, Dumped>()
+    let lastField: string | null = null
     for (;;) {
       const before = this.at
       this.skipSpace()
@@ -150,10 +153,12 @@ class DumpReader {
         this.at += 1
         break
       }
-      // `:constvalue <count> [ <values> ]` prints the array as the field's value and a
-      // bracketed run after it; the run is read and the walk goes on to the next field.
+      // `:constvalue <count> [ <values> ]` prints the byte count as the field's value and
+      // the bytes as a bracketed run after it; the run becomes the field's value, so a
+      // constant's bytes are read (`literalZero`), and the walk goes on to the next field.
       if (char === '[') {
-        this.parseBracketed('[', ']')
+        const run = this.parseBracketed('[', ']')
+        if (lastField !== null) fields.set(lastField, run)
         continue
       }
       if (char !== ':') {
@@ -165,6 +170,7 @@ class DumpReader {
       const name = this.parseToken()
       this.skipSpace()
       fields.set(name, this.parseValue())
+      lastField = name
       if (this.at === before) {
         this.failed = true
         break
@@ -226,6 +232,44 @@ function aliasName(value: Dumped | undefined): string | null {
   return name === null || name.length === 0 || name === '<>' ? null : name
 }
 
+/**
+ * The name the plan spells a range-table entry by: `EXPLAIN` names a scan after the entry's
+ * `:eref`, which is the alias where the query wrote one and the relation's or `WITH` query's
+ * name where it did not.
+ */
+function planName(entry: Extract<Dumped, { kind: 'node' }>): string | null {
+  const eref = entry.fields.get('eref')
+  return eref?.kind === 'node' ? aliasName(eref.fields.get('aliasname')) : null
+}
+
+/**
+ * A fenced subquery's columns as a kept `Subquery Scan` over it names them — the entry's
+ * `:eref` column names, in select-list order — and the base column each is a `Var` of, from
+ * its own target list. `null` where the two do not line up one-to-one or a name repeats: the
+ * plan's `Subquery Scan` names a column, and a name that stands at two positions says neither.
+ */
+function fencedSubquery(
+  entry: Extract<Dumped, { kind: 'node' }>,
+  query: Extract<Dumped, { kind: 'node' }>
+): FencedSubquery | null {
+  const eref = entry.fields.get('eref')
+  const columns = eref?.kind === 'node' ? stringsOf(eref.fields.get('colnames')) : []
+  const targets = nodesOf(query.fields.get('targetList')).filter(
+    (target) => target.kind === 'node' && textOf(target.fields.get('resjunk')) === 'false'
+  )
+  if (columns.length === 0 || columns.length !== targets.length) return null
+  if (new Set(columns).size !== columns.length) return null
+  const origins = new Map<number, TreeOrigin>()
+  for (const [position, target] of targets.entries()) {
+    if (target.kind !== 'node') continue
+    const tableId = numberOf(target.fields.get('resorigtbl'))
+    const attnum = numberOf(target.fields.get('resorigcol'))
+    if (tableId === null || tableId === 0 || attnum === null || attnum === 0) continue
+    origins.set(position, { tableId, attnum })
+  }
+  return { columns, origins }
+}
+
 /** The alias of one range-table entry, which `ALIAS` and `EREF` each spell. */
 function aliasOf(entry: Extract<Dumped, { kind: 'node' }>): string | null {
   for (const field of ['alias', 'eref']) {
@@ -268,6 +312,18 @@ const LEVEL_TRACE_DEPTH = 8
  * set operations this reader was built to read.
  */
 function simpleQuery(query: Extract<Dumped, { kind: 'node' }> | undefined): boolean {
+  return (
+    projectsRows(query) &&
+    !saysSomething(query, 'limitCount') &&
+    !saysSomething(query, 'limitOffset')
+  )
+}
+
+/**
+ * Whether a query neither groups, aggregates, de-duplicates, windows nor spreads a
+ * set-returning call: each of its rows is one row of its `FROM`, whatever it limits.
+ */
+function projectsRows(query: Extract<Dumped, { kind: 'node' }> | undefined): boolean {
   return !(
     saysTrue(query, 'hasAggs') ||
     saysTrue(query, 'hasWindowFuncs') ||
@@ -275,9 +331,66 @@ function simpleQuery(query: Extract<Dumped, { kind: 'node' }> | undefined): bool
     saysTrue(query, 'hasDistinctOn') ||
     saysTrue(query, 'hasModifyingCTE') ||
     saysSomething(query, 'groupClause') ||
-    saysSomething(query, 'distinctClause') ||
-    saysSomething(query, 'limitCount') ||
-    saysSomething(query, 'limitOffset')
+    saysSomething(query, 'distinctClause')
+  )
+}
+
+/**
+ * Whether a `FROM (SELECT …)` subquery is a row-preserving fence: a query that would be
+ * simple but for an `OFFSET` of the literal `0`, with no `LIMIT` and no set operation.
+ * PostgreSQL never pulls a query with an `OFFSET` up (`is_simple_subquery`), and drops an
+ * `OFFSET` that folds to the constant `0` without a `LIMIT` from the plan altogether
+ * (`limit_needed`), so the subquery keeps a boundary of its own by rule rather than by cost,
+ * and every row it reads is a row it returns. The plan then prints its columns either behind
+ * a `Subquery Scan` spelled with the subquery's alias, or — where that scan is trivial and
+ * `setrefs.c` removes it — flattened onto the scan below; `plan-origins.ts` reads both.
+ *
+ * The fence adds no proof of its own: what the same query without the `OFFSET 0` derives,
+ * the fenced one derives, and nothing more. An `OFFSET` that is a parameter or an expression
+ * (`1 - 1`, `NULL`), any `LIMIT` (`LIMIT ALL` included), and a fence over a grouping, a
+ * de-duplication or a set operation are not fences, and keep the refusal of a query a plan
+ * may spell either way.
+ */
+function rowPreservingFence(query: Extract<Dumped, { kind: 'node' }> | undefined): boolean {
+  return (
+    projectsRows(query) &&
+    !saysSomething(query, 'limitCount') &&
+    !saysSomething(query, 'setOperations') &&
+    literalZero(query?.fields.get('limitOffset'))
+  )
+}
+
+// The `OFFSET` clause is coerced to `bigint` (`transformLimitClause`): a literal written as a
+// string or a `bigint` is stored as an `int8` constant, an integer literal as the built-in
+// `int8(integer)` cast over an `int4` constant, written implicitly or with `::bigint`.
+const INT8_TYPE = '20'
+const INT4_TYPE = '23'
+const INT8_FROM_INT4 = '481'
+// `CoercionForm` in `primnodes.h`: `COERCE_EXPLICIT_CAST`, `COERCE_IMPLICIT_CAST`.
+const CAST_FORMATS = new Set(['1', '2'])
+
+/** Whether a stored `OFFSET` expression is the literal `0`. */
+function literalZero(value: Dumped | undefined): boolean {
+  if (value?.kind !== 'node') return false
+  if (value.type === 'CONST') return zeroConstant(value, INT8_TYPE)
+  if (value.type !== 'FUNCEXPR') return false
+  if (textOf(value.fields.get('funcid')) !== INT8_FROM_INT4) return false
+  if (!CAST_FORMATS.has(textOf(value.fields.get('funcformat')) ?? '')) return false
+  const args = nodesOf(value.fields.get('args'))
+  const only = args.length === 1 ? args[0] : undefined
+  return only?.kind === 'node' && only.type === 'CONST' && zeroConstant(only, INT4_TYPE)
+}
+
+/** Whether a `CONST` node of the given type is non-NULL and every byte of its value is 0. */
+function zeroConstant(constant: Extract<Dumped, { kind: 'node' }>, type: string): boolean {
+  if (constant.type !== 'CONST') return false
+  if (textOf(constant.fields.get('consttype')) !== type) return false
+  if (textOf(constant.fields.get('constisnull')) !== 'false') return false
+  const bytes = constant.fields.get('constvalue')
+  return (
+    bytes?.kind === 'list' &&
+    bytes.items.length > 0 &&
+    bytes.items.every((byte) => textOf(byte) === '0')
   )
 }
 
@@ -300,6 +413,14 @@ function saysSomething(
 export interface TreeOrigin {
   tableId: number
   attnum: number
+}
+
+/** A row-preserving fence of a view's query, as a kept `Subquery Scan` over it is read. */
+export interface FencedSubquery {
+  /** Its column names in select-list order: the names a `Subquery Scan` over it spells. */
+  columns: string[]
+  /** The base column each position is a `Var` of; a position that is an expression has none. */
+  origins: Map<number, TreeOrigin>
 }
 
 /**
@@ -373,7 +494,7 @@ function neverNullByShape(expr: Dumped | undefined): boolean {
  */
 const REQUIRED_RTE_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ['0', ['relid']],
-  ['1', ['subquery']],
+  ['1', ['subquery', 'eref']],
   ['6', ['ctename']],
   ['9', ['groupexprs']]
 ])
@@ -418,6 +539,13 @@ export interface ViewTree {
    */
   optionallyFlattenedColumns: Set<number>
   /**
+   * Each row-preserving fence of the view's query (`rowPreservingFence`), by the name a kept
+   * `Subquery Scan` over it carries — only where no other range-table entry of the tree
+   * carries that name. A fence whose name is not unique is no fence here: its level stays
+   * one a plan may spell either way, and its columns are refused.
+   */
+  fencedSubqueries: Map<string, FencedSubquery>
+  /**
    * View column positions whose own select-list entry is never NULL by its shape: an
    * `EXISTS`, `NOT EXISTS`, or a `COALESCE` with a non-NULL constant argument
    * (`neverNullByShape`). Read from the tree, so the answer does not move with the plan.
@@ -460,6 +588,7 @@ export function readViewTree(action: string): ViewTree {
     cteAmbiguous: new Set(),
     treeOrigins: new Map(),
     optionallyFlattenedColumns: new Set(),
+    fencedSubqueries: new Map(),
     neverNullColumns: new Set(),
     relationAliases: new Map(),
     cteMaterialized: new Map(),
@@ -556,7 +685,9 @@ export function readViewTree(action: string): ViewTree {
   // windows or spreads a set-returning call, only where it chooses to, so the plan then
   // prints the level's columns flattened above or behind a subquery it kept. A level that is
   // not simple, or that reads a level that is not, is one whose columns a plan may spell
-  // either way, and a column read from it carries no answer that holds.
+  // either way, and a column read from it carries no answer that holds. A subquery that is a
+  // row-preserving fence (`rowPreservingFence`) is never pulled up, by rule, and its kept
+  // `Subquery Scan` is read through (`plan-origins.ts`), so it is read as a simple level is.
   const subqueryKeys = new Map<Extract<Dumped, { kind: 'node' }>, string>()
   walkDumped(root, (node) => {
     if (node.type !== 'RANGETBLENTRY') return
@@ -566,7 +697,11 @@ export function readViewTree(action: string): ViewTree {
   interface Level {
     /** Whether a plan must print this level's columns under a boundary of its own. */
     stable: boolean
-    /** Whether pulling the level up into the query above is a rule rather than a choice. */
+    /**
+     * Whether where the plan prints the level's columns is a rule rather than a choice:
+     * the level is pulled up into the query above, or it is a row-preserving fence and
+     * never is (`rowPreservingFence`).
+     */
     simple: boolean
     query: Extract<Dumped, { kind: 'node' }> | undefined
     /** The levels this level's own query reads; filled in below. */
@@ -587,10 +722,32 @@ export function readViewTree(action: string): ViewTree {
       })
     }
   }
+  // How many range-table entries of the tree each name spells: the plan spells a kept
+  // `Subquery Scan` by its entry's name and nothing else, so a fence is crossed by its name
+  // only where no other entry of the view's query carries it.
+  const entryNames = new Map<string, number>()
+  walkDumped(root, (node) => {
+    if (node.type !== 'RANGETBLENTRY') return
+    const name = planName(node)
+    if (name !== null) entryNames.set(name, (entryNames.get(name) ?? 0) + 1)
+  })
   for (const [entry, key] of subqueryKeys) {
     const subquery = entry.fields.get('subquery')
     const query = subquery?.kind === 'node' ? subquery : undefined
-    addLevel(key, { stable: false, simple: query !== undefined && simpleQuery(query), query })
+    const name = planName(entry)
+    const fence =
+      query !== undefined &&
+      rowPreservingFence(query) &&
+      name !== null &&
+      entryNames.get(name) === 1
+        ? fencedSubquery(entry, query)
+        : null
+    if (fence !== null && name !== null) tree.fencedSubqueries.set(name, fence)
+    addLevel(key, {
+      stable: false,
+      simple: query !== undefined && (simpleQuery(query) || fence !== null),
+      query
+    })
   }
 
   /**
